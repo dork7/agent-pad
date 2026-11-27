@@ -19,7 +19,9 @@ function render(summaries) {
     ring.className = "hud-logo";
     ring.dataset.ring = summary.ring;
     ring.title = `${summary.harness}: ${summary.session_count} session${summary.session_count === 1 ? "" : "s"}, ${summary.status}`;
-    ring.setAttribute("aria-label", ring.title);
+    ring.setAttribute("aria-label", `${ring.title}. Open details`);
+    ring.tabIndex = 0;
+    ring.setAttribute("role", "button");
     const icon = document.createElement("span");
     icon.className = "harness-icon";
     icon.dataset.harness = summary.harness;
@@ -39,8 +41,30 @@ async function refresh() {
   catch (error) { console.error("Could not refresh HUD", error); }
 }
 
+// A press that moves a few pixels drags the HUD; a press that does not is a click, which opens
+// the Console on its agents list.
+const DRAG_THRESHOLD = 4;
+let press = null;
+
 hud.addEventListener("mousedown", (event) => {
-  if (event.button === 0) hudWindow.startDragging().catch(console.error);
+  if (event.button === 0) press = { x: event.screenX, y: event.screenY };
+});
+window.addEventListener("mousemove", (event) => {
+  if (!press) return;
+  if (Math.hypot(event.screenX - press.x, event.screenY - press.y) < DRAG_THRESHOLD) return;
+  press = null;
+  hudWindow.startDragging().catch(console.error);
+});
+window.addEventListener("mouseup", () => {
+  if (!press) return;
+  press = null;
+  invoke("open_console_agents").catch(console.error);
+});
+hud.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    invoke("open_console_agents").catch(console.error);
+  }
 });
 refresh();
 setInterval(refresh, 2000);

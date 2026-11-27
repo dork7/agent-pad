@@ -61,6 +61,14 @@ fn toggle_pad(pad: &WebviewWindow) -> tauri::Result<()> {
     }
 }
 
+/// A click on the HUD: show the Console on its agents list.
+#[tauri::command]
+fn open_console_agents(app: AppHandle) -> Result<(), String> {
+    let pad = app.get_webview_window(PAD).ok_or("the Console window is unavailable")?;
+    show_pad(&pad).map_err(|error| error.to_string())?;
+    app.emit_to(PAD, "show-agents", ()).map_err(|error| error.to_string())
+}
+
 fn tray_menu_action(app: &AppHandle, action: &str) -> tauri::Result<()> {
     let Some(pad) = app.get_webview_window(PAD) else {
         return Ok(());
@@ -255,6 +263,7 @@ fn main() -> tauri::Result<()> {
             commands::apply_codex_hooks,
             commands::remove_codex_hooks,
             commands::list_sessions,
+            open_console_agents,
             hud::hud_summaries_command,
             hud::hud_visible,
             hud::set_hud_visible,

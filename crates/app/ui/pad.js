@@ -472,6 +472,9 @@ setInterval(() => {
   }
 }, 2000);
 loadHotkey();
+// A click on the HUD brings the Console forward on its agents list.
+listen("show-agents", () => showPadSection("agents-panel"));
+
 listen("sharing-changed", ({ payload }) => {
   setMessage("sharing-error", payload);
   refreshSharing(true);
