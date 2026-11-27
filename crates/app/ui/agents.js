@@ -9,7 +9,11 @@ const sessionStatuses = {
   done: "Done",
   stalled: "Stalled",
   ended: "Ended",
+  detected: "Detected",
 };
+
+// Agents found by scanning processes sent no events, so their status is unknown.
+const shownStatus = (session) => (session.detected ? "detected" : session.status);
 
 byId("session-settings").addEventListener("click", () => {
   showPadSection("settings-panel");
@@ -205,7 +209,7 @@ function sessionIcon(session) {
   const icon = el("span", { className: "harness-icon", ariaHidden: "true" },
     el("span", { className: "glyph", textContent: session.harness === "claude" ? "✳" : session.harness === "codex" ? "▌" : "◆" }));
   icon.dataset.harness = session.harness;
-  icon.dataset.status = session.status;
+  icon.dataset.status = shownStatus(session);
   return icon;
 }
 
@@ -284,13 +288,13 @@ async function refreshSessions() {
         byId("sessions").append(card.item);
       }
       card.session = session;
-      card.item.querySelector(".harness-icon").dataset.status = session.status;
+      card.item.querySelector(".harness-icon").dataset.status = shownStatus(session);
       const project = folderName(session.project_folder);
       card.name.textContent = project;
       card.name.title = session.project_folder;
       card.harness.textContent = sessionHarnessNames.get(session.harness) ?? session.harness;
-      card.status.dataset.status = session.status;
-      card.statusText.data = sessionStatuses[session.status] ?? session.status;
+      card.status.dataset.status = shownStatus(session);
+      card.statusText.data = sessionStatuses[shownStatus(session)] ?? session.status;
       card.elapsed.textContent = elapsedTime(session.elapsed_seconds);
       card.elapsed.setAttribute("aria-label", `Elapsed: ${card.elapsed.textContent}`);
       card.tools.textContent = `${session.tool_count} ${session.tool_count === 1 ? "tool" : "tools"}`;

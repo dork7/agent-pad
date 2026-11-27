@@ -340,6 +340,7 @@ h4 { margin: 0; font-size: 13px; }
 .session-status[data-status="blocked"] { color: var(--triage-tag); }
 .session-status[data-status="stalled"] { color: var(--blocked-tag); }
 .session-status[data-status="done"] { color: var(--ready-tag); }
+.session-status[data-status="detected"] { color: var(--muted, #8a8f98); }
 .session-card:has(.session-project > .harness-icon[data-status="ended"]) { opacity: .55; }
 .session-agents { margin: 7px 0 0 15px; font-size: 12px; }
 .agent-tree, .agent-children { list-style: none; margin: 0; padding: 0; }

@@ -447,7 +447,7 @@ impl State {
             .replace(TICKET_PATH, &where_to_read(ticket_id))
             .trim_end()
             .to_string();
-        let target = self.sessions.lock().unwrap().target(session_id)
+        let target = self.window_target(session_id)
             .ok_or(ImplementError::WindowNotFound)?;
         if !self.pastes.paste_in_window(text.clone(), true, target) {
             return Err(ImplementError::WindowNotFound);

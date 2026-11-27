@@ -135,6 +135,7 @@ fn claude_hook_events_update_the_session_and_count_each_tool_once() {
         last_event_seconds: 599,
         tool_count: 1,
         agents: Vec::new(),
+        detected: false,
     };
     assert_eq!(sessions(&core), vec![expected.clone()]);
     assert_eq!(core.list_sessions(), vec![expected]);

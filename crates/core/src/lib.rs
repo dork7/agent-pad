@@ -18,6 +18,7 @@ pub mod settings;
 mod sharing;
 pub mod skills;
 pub mod testing;
+mod detect;
 mod github;
 mod tickets;
 pub mod views;
@@ -31,6 +32,7 @@ pub use clock::{Clock, SystemClock};
 pub use harness::{CustomHarness, Harness};
 pub use hooks::{ClaudeHooksPreview, CodexHooksPreview, CODEX_HOOKS_RESTART_NOTICE};
 pub use hud::{hud_summaries, quota_ring, HudRing, HudSummary};
+pub use detect::{DetectedAgent, ProcessScanner, SystemProcessScanner};
 pub use github::{GithubIssue, GithubIssues, SystemGithubIssues};
 pub use paste::{PadWindow, Paster, SessionWindow, SystemPaster, SystemSessionWindow, WindowTarget};
 pub use phones::{Phone, PhoneError};
@@ -71,6 +73,8 @@ pub(crate) struct State {
     pub window: Arc<RwLock<Arc<dyn SessionWindow>>>,
     pub pastes: paste::PasteQueue,
     pub github: RwLock<Arc<dyn GithubIssues>>,
+    pub scanner: RwLock<Arc<dyn ProcessScanner>>,
+    pub detected: Mutex<Option<(std::time::Instant, Vec<DetectedAgent>)>>,
     pub settings: Mutex<Settings>,
     pub phones: Mutex<phones::Runtime>,
     pub sessions: Mutex<sessions::Sessions>,
@@ -118,7 +122,7 @@ impl State {
         let skill = self.scan().into_iter().find(|s| s.id == skill_id)
             .ok_or(RunError::UnknownSkill)?;
         if skill.harness != session.harness { return Err(RunError::WrongHarness); }
-        let target = self.sessions.lock().unwrap().target(session_id)
+        let target = self.window_target(session_id)
             .ok_or(RunError::WindowNotFound)?;
         if !self.pastes.paste_in_window(skill.invocation.clone(), true, target) {
             return Err(RunError::WindowNotFound);
@@ -191,6 +195,8 @@ impl Core {
             pad,
             window,
             github: RwLock::new(Arc::new(SystemGithubIssues::default())),
+            scanner: RwLock::new(Arc::new(detect::NoScanner)),
+            detected: Mutex::new(None),
             sessions: Mutex::new(sessions::Sessions::with_threshold(stuck_threshold)),
         });
         let server = server::start(state.clone())?;
@@ -234,6 +240,12 @@ impl Core {
     /// Replace window raising, for example with a recording fake in tests.
     pub fn set_session_window(&self, window: Arc<dyn SessionWindow>) {
         *self.state.window.write().unwrap() = window;
+    }
+
+    /// Turns on (or replaces) the scan for agents that were already running. Off by default.
+    pub fn set_process_scanner(&self, scanner: Arc<dyn ProcessScanner>) {
+        *self.state.scanner.write().unwrap() = scanner;
+        *self.state.detected.lock().unwrap() = None;
     }
 
     /// Replace where GitHub issues come from, for example with a fake in tests.

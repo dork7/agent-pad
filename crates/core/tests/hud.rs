@@ -12,6 +12,7 @@ fn session(harness: &str, status: SessionStatus) -> Session {
         last_event_seconds: 0,
         tool_count: 0,
         agents: Vec::new(),
+        detected: false,
     }
 }
 

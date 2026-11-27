@@ -191,6 +191,8 @@ fn main() -> tauri::Result<()> {
                 clock: Arc::new(SystemClock),
             })?;
             core.set_pad_window(Arc::new(TauriPad(app.handle().clone())));
+            // Also list agents that were already running before hooks reported anything.
+            core.set_process_scanner(Arc::new(agent_pad_core::SystemProcessScanner));
 
             let path = app.path().app_config_dir()?.join("config.json");
             app.manage(hotkey::HotkeySettings::register_at_startup(

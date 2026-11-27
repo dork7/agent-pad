@@ -77,7 +77,7 @@ fn home_polls_sessions_and_opens_the_harness_picker() {
     }
     assert!(page.contains("prefers-reduced-motion: reduce"));
     assert!(page.contains("icon.dataset.harness = session.harness"));
-    assert!(page.contains("icon.dataset.status = session.status"));
+    assert!(page.contains("icon.dataset.status = shownStatus(session)"));
     assert!(page.contains("history.pushState(") && page.contains("addEventListener('popstate'"));
     assert!(page.contains("$('back').addEventListener('click', () => history.back())"));
     assert!(page.contains("$('picker-back').addEventListener('click', () => history.back())"));
@@ -152,4 +152,11 @@ fn the_page_offers_presets_and_a_snippets_tab() {
 fn blockers_are_shown_by_ticket_number() {
     let page = phone_page();
     assert!(page.contains("const blockers = numbers || ticket.blocked_by?.raw;"));
+}
+
+#[test]
+fn detected_sessions_are_labelled_detected_instead_of_a_guessed_status() {
+    let page = phone_page();
+    assert!(page.contains("detected: 'Detected'"));
+    assert!(page.contains("session.detected ? 'detected' : session.status"));
 }

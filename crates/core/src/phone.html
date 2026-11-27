@@ -347,7 +347,9 @@
   }
 
   const SESSION_POLL_MS = 3000;
-  const sessionLabels = { running: 'Running', blocked: 'Blocked', done: 'Done', stalled: 'Stalled', ended: 'Ended' };
+  const sessionLabels = { running: 'Running', blocked: 'Blocked', done: 'Done', stalled: 'Stalled', ended: 'Ended', detected: 'Detected' };
+  // Agents found by scanning processes sent no events, so their status is unknown.
+  const shownStatus = session => session.detected ? 'detected' : session.status;
   const sessionCards = new Map();
   const home = { page: 'home' };
   let route = home, sessions = null, pollingSessions = false, sessionError = '', homeScroll = 0, hooksInstalled = null;
@@ -367,10 +369,10 @@
     const harness = session.harness === 'claude' ? 'Claude Code' : session.harness === 'codex' ? 'Codex' : session.harness;
     const meta = el('span', { className: 'session-meta' },
       el('span', { className: 'harness', textContent: harness }),
-      el('span', { textContent: sessionLabels[session.status] || session.status }),
+      el('span', { textContent: sessionLabels[shownStatus(session)] || session.status }),
       el('span', { textContent: elapsed(session.elapsed_seconds) }),
       el('span', { textContent: `${session.tool_count} ${session.tool_count === 1 ? 'tool' : 'tools'}` }));
-    meta.dataset.status = session.status;
+    meta.dataset.status = shownStatus(session);
     return meta;
   }
 
@@ -474,8 +476,8 @@
         session.elapsed_seconds, session.tool_count, agentCount(session.agents)]);
       if (card.dataset.snapshot !== snapshot) {
         card.dataset.snapshot = snapshot;
-        card.dataset.status = session.status;
-        card.firstElementChild.dataset.status = session.status;
+        card.dataset.status = shownStatus(session);
+        card.firstElementChild.dataset.status = shownStatus(session);
         card.lastElementChild.replaceChildren(el('strong', { className: 'session-name', textContent: projectName(session.project_folder) }),
           sessionMeta(session), ...(agentCount(session.agents) ? [el('span', { className: 'agent-count', textContent: `${agentCount(session.agents)} subagents` })] : []));
       }
@@ -492,7 +494,7 @@
     const icon = el('span', { className: 'harness-icon', ariaHidden: 'true' },
       el('span', { className: 'glyph', textContent: session.harness === 'claude' ? '✳' : session.harness === 'codex' ? '▌' : '◆' }));
     icon.dataset.harness = session.harness;
-    icon.dataset.status = session.status;
+    icon.dataset.status = shownStatus(session);
     return icon;
   }
 
@@ -516,11 +518,11 @@
     header.children[0].textContent = projectName(session.project_folder);
     const meta = header.children[1];
     if (!meta.children.length) meta.append(harnessIcon(session), ...sessionMeta(session).childNodes);
-    meta.children[0].dataset.status = session.status;
-    meta.children[2].textContent = sessionLabels[session.status] || session.status;
+    meta.children[0].dataset.status = shownStatus(session);
+    meta.children[2].textContent = sessionLabels[shownStatus(session)] || session.status;
     meta.children[3].textContent = elapsed(session.elapsed_seconds);
     meta.children[4].textContent = `${session.tool_count} ${session.tool_count === 1 ? 'tool' : 'tools'}`;
-    meta.dataset.status = session.status;
+    meta.dataset.status = shownStatus(session);
     header.children[2].textContent = session.project_folder;
     header.children[3].textContent = `Last event ${elapsed(session.last_event_seconds)} ago`;
     const section = header.lastElementChild;

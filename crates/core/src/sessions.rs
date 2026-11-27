@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::detect::DetectedAgent;
 use crate::{Core, State};
 use crate::WindowTarget;
 
@@ -44,6 +45,10 @@ pub struct Session {
     /// spawned in turn. Empty when the session has run no subagents.
     #[serde(default)]
     pub agents: Vec<AgentNode>,
+    /// Found by scanning running processes, not through hooks: no events were ever received, so
+    /// the status is unknown (shown as Done) and there are no subagents or tool counts.
+    #[serde(default)]
+    pub detected: bool,
 }
 
 /// A subagent in a session's tree.
@@ -337,17 +342,21 @@ impl Sessions {
                     last_event_seconds: now.duration_since(session.last_event).as_secs(),
                     tool_count: session.tool_count,
                     agents: session.agent_tree(None, now, 0),
+                    detected: false,
                 }
             })
             .collect();
-        listed.sort_by_key(|session| match session.status {
-            SessionStatus::Blocked => 0,
-            SessionStatus::Stalled => 1,
-            SessionStatus::Running => 2,
-            SessionStatus::Done => 3,
-            SessionStatus::Ended => 4,
-        });
+        sort_by_urgency(&mut listed);
         listed
+    }
+
+    /// `(harness, process id, folder)` of every session that has not ended.
+    fn live_identities(&self) -> Vec<(&'static str, Option<u32>, PathBuf)> {
+        self.by_id
+            .iter()
+            .filter(|(_, session)| session.status != SessionStatus::Ended)
+            .map(|((harness, _), session)| (*harness, session.process_id, session.project_folder.clone()))
+            .collect()
     }
 
     pub(crate) fn target(&self, session_id: &str) -> Option<WindowTarget> {
@@ -362,9 +371,76 @@ impl Sessions {
     }
 }
 
+fn sort_by_urgency(sessions: &mut [Session]) {
+    sessions.sort_by_key(|session| match session.status {
+        SessionStatus::Blocked => 0,
+        SessionStatus::Stalled => 1,
+        SessionStatus::Running => 2,
+        SessionStatus::Done => 3,
+        SessionStatus::Ended => 4,
+    });
+}
+
+const DETECT_CACHE: Duration = Duration::from_secs(5);
+const DETECTED_PREFIX: &str = "detected-";
+
 impl State {
     pub(crate) fn list_sessions(&self) -> Vec<Session> {
-        self.sessions.lock().unwrap().list(self.clock.now())
+        let now = self.clock.now();
+        let (mut listed, known) = {
+            let mut sessions = self.sessions.lock().unwrap();
+            (sessions.list(now), sessions.live_identities())
+        };
+        for agent in self.detected_agents(now) {
+            // Agents that already report through hooks are listed from their events instead.
+            let tracked = known.iter().any(|(harness, process_id, folder)| {
+                *harness == agent.harness
+                    && (*process_id == Some(agent.process_id)
+                        || (process_id.is_none() && *folder == agent.project_folder))
+            });
+            if tracked {
+                continue;
+            }
+            listed.push(Session {
+                session_id: detected_id(&agent),
+                harness: agent.harness.into(),
+                project_folder: agent.project_folder,
+                status: SessionStatus::Done,
+                elapsed_seconds: agent.running_seconds,
+                last_event_seconds: 0,
+                tool_count: 0,
+                agents: Vec::new(),
+                detected: true,
+            });
+        }
+        sort_by_urgency(&mut listed);
+        listed
+    }
+
+    fn detected_agents(&self, now: Instant) -> Vec<DetectedAgent> {
+        let mut cache = self.detected.lock().unwrap();
+        if let Some((at, agents)) = cache.as_ref() {
+            if now.duration_since(*at) < DETECT_CACHE {
+                return agents.clone();
+            }
+        }
+        let scanner = self.scanner.read().unwrap().clone();
+        let agents = scanner.scan();
+        *cache = Some((now, agents.clone()));
+        agents
+    }
+
+    /// Where to raise a window to run something in `session_id`: a hooked session's recorded
+    /// process, or the process of a detected agent.
+    pub(crate) fn window_target(&self, session_id: &str) -> Option<WindowTarget> {
+        if let Some(target) = self.sessions.lock().unwrap().target(session_id) {
+            return Some(target);
+        }
+        let agent = self
+            .detected_agents(self.clock.now())
+            .into_iter()
+            .find(|agent| detected_id(agent) == session_id)?;
+        Some(WindowTarget { process_id: agent.process_id, project_folder: agent.project_folder })
     }
 
     pub(crate) fn hooks_installed(&self) -> bool {
@@ -403,4 +479,8 @@ impl Core {
     pub fn stuck_threshold(&self) -> Duration {
         self.state.sessions.lock().unwrap().stuck_threshold
     }
+}
+
+fn detected_id(agent: &DetectedAgent) -> String {
+    format!("{DETECTED_PREFIX}{}-{}", agent.harness, agent.process_id)
 }
