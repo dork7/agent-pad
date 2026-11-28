@@ -49,6 +49,10 @@ pub struct Session {
     /// the status is unknown (shown as Done) and there are no subagents or tool counts.
     #[serde(default)]
     pub detected: bool,
+    /// Usage limits and context use from the harness's transcript (ticket 21). `None` when
+    /// the harness reported nothing.
+    #[serde(default)]
+    pub usage: Option<crate::usage::Usage>,
 }
 
 /// A subagent in a session's tree.
@@ -97,6 +101,8 @@ pub(crate) enum Event {
 struct TrackedSession {
     project_folder: PathBuf,
     process_id: Option<u32>,
+    /// The harness's transcript file, from hook events.
+    transcript: Option<PathBuf>,
     status: SessionStatus,
     started: Instant,
     last_event: Instant,
@@ -198,12 +204,14 @@ impl Sessions {
         sessions
     }
 
+    #[allow(clippy::too_many_arguments)] // one call site, mirroring the hook payload
     pub(crate) fn record(
         &mut self,
         harness: &'static str,
         id: String,
         cwd: PathBuf,
         process_id: Option<u32>,
+        transcript: Option<PathBuf>,
         actor: Actor,
         event: Event,
         now: Instant,
@@ -216,6 +224,7 @@ impl Sessions {
                 TrackedSession {
                     project_folder: cwd,
                     process_id,
+                    transcript,
                     status: SessionStatus::Done,
                     started: now,
                     last_event: now,
@@ -235,6 +244,7 @@ impl Sessions {
         }
         session.project_folder = cwd;
         if process_id.is_some() { session.process_id = process_id; }
+        if transcript.is_some() { session.transcript = transcript; }
         session.last_event = now;
         match event {
             Event::SubagentStart => {
@@ -343,11 +353,22 @@ impl Sessions {
                     tool_count: session.tool_count,
                     agents: session.agent_tree(None, now, 0),
                     detected: false,
+                    usage: None,
                 }
             })
             .collect();
         sort_by_urgency(&mut listed);
         listed
+    }
+
+    /// `(harness, session id, transcript)` of every listed session that names a transcript.
+    fn transcripts(&self) -> Vec<(&'static str, String, PathBuf)> {
+        self.by_id
+            .iter()
+            .filter_map(|((harness, id), session)| {
+                Some((*harness, id.clone(), session.transcript.clone()?))
+            })
+            .collect()
     }
 
     /// `(harness, process id, folder)` of every session that has not ended.
@@ -387,10 +408,18 @@ const DETECTED_PREFIX: &str = "detected-";
 impl State {
     pub(crate) fn list_sessions(&self) -> Vec<Session> {
         let now = self.clock.now();
-        let (mut listed, known) = {
+        let (mut listed, known, transcripts) = {
             let mut sessions = self.sessions.lock().unwrap();
-            (sessions.list(now), sessions.live_identities())
+            (sessions.list(now), sessions.live_identities(), sessions.transcripts())
         };
+        let readings = {
+            let mut cache = self.usage.lock().unwrap();
+            transcripts
+                .into_iter()
+                .map(|(harness, id, path)| (id, cache.read(harness, &path)))
+                .collect()
+        };
+        crate::usage::attach(&mut listed, &readings, self.clock.unix_now());
         for agent in self.detected_agents(now) {
             // Agents that already report through hooks are listed from their events instead.
             let tracked = known.iter().any(|(harness, process_id, folder)| {
@@ -411,6 +440,7 @@ impl State {
                 tool_count: 0,
                 agents: Vec::new(),
                 detected: true,
+                usage: None,
             });
         }
         sort_by_urgency(&mut listed);

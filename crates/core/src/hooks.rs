@@ -76,6 +76,8 @@ struct HookEvent {
     agent_id: Option<String>,
     agent_type: Option<String>,
     tool_name: Option<String>,
+    /// Both harnesses send it; usage limits and context are read from it (ticket 21).
+    transcript_path: Option<PathBuf>,
 }
 
 impl HookEvent {
@@ -143,6 +145,7 @@ pub(crate) fn receive(
             payload.session_id,
             payload.cwd,
             process_id,
+            crate::usage::transcript_path(payload.transcript_path.as_deref()),
             actor,
             event,
             state.clock.now(),

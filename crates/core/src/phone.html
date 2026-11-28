@@ -137,6 +137,11 @@
   .agent-row .agent-detail { color: var(--muted); font-variant-numeric: tabular-nums; }
   .agent-row[data-status="blocked"] .agent-status { color: var(--blocked); }
   .agent-count { color: var(--muted); }
+  .usage { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 3px 0 0; color: var(--muted); font-size: 12px;
+    font-variant-numeric: tabular-nums; }
+  .usage .near { color: var(--blocked-tag); font-weight: 600; }
+  .ticket-usage { grid-column: 1 / -1; justify-self: end; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .ticket-usage.near { color: var(--blocked-tag); font-weight: 600; }
 
   #detail { overflow-wrap: anywhere; }
   #detail-title { font-size: 25px; line-height: 1.18; margin: 8px 0 16px; }
@@ -499,6 +504,65 @@
     return meta;
   }
 
+  // Ticket 21: limits and context use, as the harness reported them. Nothing is guessed.
+  const NEAR_LIMIT = 80;
+
+  function resetTime(unix) {
+    const at = new Date(unix * 1000);
+    const time = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return at - Date.now() < 20 * 3600 * 1000 ? time : `${at.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+  }
+
+  function limitText(limit) {
+    return limit.used_percent >= 100
+      ? `${limit.label} limit hit, resets ${resetTime(limit.resets_at)}`
+      : `${limit.label} ${limit.used_percent}% used, resets ${resetTime(limit.resets_at)}`;
+  }
+
+  function contextText(context) {
+    if (context.used_percent != null) return `Context ${context.used_percent}%`;
+    const tokens = context.used_tokens;
+    return `Context ${tokens >= 1000 ? `${(tokens / 1000).toFixed(tokens >= 100000 ? 0 : 1)}k` : tokens} tokens`;
+  }
+
+  function usageLine(usage) {
+    const line = el('p', { className: 'usage' });
+    for (const limit of usage?.limits || []) {
+      const part = el('span', { textContent: limitText(limit) });
+      if (limit.used_percent >= NEAR_LIMIT) part.className = 'near';
+      line.append(part);
+    }
+    if (usage?.context) {
+      const part = el('span', { textContent: contextText(usage.context) });
+      if ((usage.context.used_percent ?? 0) >= NEAR_LIMIT) part.className = 'near';
+      line.append(part);
+    }
+    line.hidden = !line.children.length;
+    return line;
+  }
+
+  // Beside Implement: how much of the most used limit is left, so a ticket is not started on an
+  // agent that is about to run out.
+  function limitLeft(session) {
+    const limits = session?.usage?.limits || [];
+    if (!limits.length) return null;
+    const most = limits.reduce((a, b) => (b.used_percent > a.used_percent ? b : a));
+    return {
+      text: most.used_percent >= 100 ? `${most.label} limit hit, resets ${resetTime(most.resets_at)}`
+        : `${100 - most.used_percent}% of ${most.label} limit left`,
+      near: most.used_percent >= NEAR_LIMIT,
+    };
+  }
+
+  function updateTicketUsage(sid) {
+    const left = limitLeft(sessions?.find(s => s.session_id === sid));
+    for (const span of document.querySelectorAll('.ticket-usage')) {
+      span.hidden = !left;
+      span.textContent = left?.text || '';
+      span.classList.toggle('near', !!left?.near);
+    }
+  }
+
   function agentCount(agents) {
     return (agents || []).reduce((count, agent) => count + 1 + agentCount(agent.children), 0);
   }
@@ -598,13 +662,14 @@
         sessionCards.set(sid, card);
       }
       const snapshot = JSON.stringify([session.harness, session.status, session.project_folder,
-        session.elapsed_seconds, session.tool_count, agentCount(session.agents)]);
+        session.elapsed_seconds, session.tool_count, agentCount(session.agents), session.usage]);
       if (card.dataset.snapshot !== snapshot) {
         card.dataset.snapshot = snapshot;
         card.dataset.status = shownStatus(session);
         card.firstElementChild.dataset.status = shownStatus(session);
         card.lastElementChild.replaceChildren(el('strong', { className: 'session-name', textContent: projectName(session.project_folder) }),
-          sessionMeta(session), ...(agentCount(session.agents) ? [el('span', { className: 'agent-count', textContent: `${agentCount(session.agents)} subagents` })] : []));
+          sessionMeta(session), ...(agentCount(session.agents) ? [el('span', { className: 'agent-count', textContent: `${agentCount(session.agents)} subagents` })] : []),
+          usageLine(session.usage));
       }
       if (card !== position) {
         const focused = document.activeElement === card;
@@ -763,7 +828,7 @@
     if (header.dataset.sid !== sid) {
       header.dataset.sid = sid;
       header.replaceChildren(el('h2'), el('span', { className: 'session-meta' }),
-        el('p', { className: 'project-path' }), el('p', { className: 'session-meta' }),
+        el('p', { className: 'project-path' }), el('p', { className: 'session-meta' }), el('p', { className: 'usage' }),
         el('section', { className: 'agent-section', ariaLabel: 'Subagents' },
           el('h3', { textContent: 'Subagents' }), el('ul', { className: 'agent-tree', role: 'tree', ariaLabel: 'Subagents' })));
     }
@@ -777,6 +842,8 @@
     meta.dataset.status = shownStatus(session);
     header.children[2].textContent = session.project_folder;
     header.children[3].textContent = `Last event ${elapsed(session.last_event_seconds)} ago`;
+    header.children[4].replaceWith(usageLine(session.usage));
+    updateTicketUsage(session.session_id);
     const section = header.lastElementChild;
     section.hidden = !session.agents?.length;
     if (!section.hidden) updateAgentTree(section.lastElementChild, session.agents, session.harness);
@@ -908,10 +975,12 @@
       if (ticket.id === lastTicket) returnFocus = link;
       const row = el('div', { className: 'ticket', role: 'listitem' }, link, implementButton(sid, ticket));
       if (ticket.blocked) row.append(blockedReason(ticket));
+      else row.append(el('span', { className: 'ticket-usage' }));
       list.append(row);
     }
     const focusReturns = returnFocus && (document.activeElement === document.body || !document.activeElement);
     panel.replaceChildren(list);
+    updateTicketUsage(sid);
     if (focusReturns) returnFocus.focus({ preventScroll: true });
   }
 

@@ -18,6 +18,7 @@ pub mod settings;
 mod sharing;
 pub mod skills;
 pub mod testing;
+mod usage;
 mod detect;
 mod github;
 mod tickets;
@@ -42,6 +43,7 @@ pub use sessions::{AgentNode, Session, SessionStatus, CLAUDE_HOOKS_RESTART_NOTIC
 pub use settings::{Settings, SettingsError};
 pub use sharing::SharingInfo;
 pub use skills::{Directory, Skill};
+pub use usage::{ContextUse, Usage, UsageLimit};
 pub use tickets::{
     BlockedBy, ImplementError, Ticket, TicketError, TicketSummary, DEFAULT_IMPLEMENT_TEMPLATE,
     DEFAULT_TICKET_PATTERN,
@@ -78,6 +80,7 @@ pub(crate) struct State {
     pub settings: Mutex<Settings>,
     pub phones: Mutex<phones::Runtime>,
     pub sessions: Mutex<sessions::Sessions>,
+    pub usage: Mutex<usage::UsageCache>,
 }
 
 /// Why a paste request was refused.
@@ -237,6 +240,7 @@ impl Core {
             scanner: RwLock::new(Arc::new(detect::NoScanner)),
             detected: Mutex::new(None),
             sessions: Mutex::new(sessions::Sessions::with_threshold(stuck_threshold)),
+            usage: Mutex::default(),
         });
         let server = server::start(state.clone())?;
         let port = server.addr.port();

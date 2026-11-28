@@ -343,6 +343,9 @@ h4 { margin: 0; font-size: 13px; }
 .session-status[data-status="detected"] { color: var(--muted, #8a8f98); }
 .session-card:has(.session-project > .harness-icon[data-status="ended"]) { opacity: .55; }
 .session-agents { margin: 7px 0 0 15px; font-size: 12px; }
+.usage { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.usage .near, .ticket-usage.near { color: var(--blocked-tag); font-weight: 600; }
+.ticket-usage { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .agent-tree, .agent-children { list-style: none; margin: 0; padding: 0; }
 .agent-tree { margin-top: 6px; }
 .agent-children { margin-left: 13px; padding-left: 13px; border-left: 1px solid var(--line); }

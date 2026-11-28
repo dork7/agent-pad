@@ -125,6 +125,7 @@ fn codex_hooks_track_permission_requests_interrupts_and_session_end() {
             tool_count: 2,
             agents: Vec::new(),
             detected: false,
+            usage: None,
         }]
     );
     clock.advance(Duration::from_secs(600));

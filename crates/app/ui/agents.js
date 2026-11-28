@@ -241,6 +241,62 @@ function updateSessionAgentTree(list, agents, harness) {
   for (const item of existing.values()) item.remove();
 }
 
+// Ticket 21: usage limits and context use, as the harness reported them. Nothing is guessed.
+const NEAR_LIMIT = 80;
+
+function resetTime(unix) {
+  const at = new Date(unix * 1000);
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return at - Date.now() < 20 * 3600 * 1000 ? time : `${at.toLocaleDateString([], { weekday: "short" })} ${time}`;
+}
+
+function usageParts(usage) {
+  const parts = (usage?.limits ?? []).map((limit) => ({
+    text: limit.used_percent >= 100
+      ? `${limit.label} limit hit, resets ${resetTime(limit.resets_at)}`
+      : `${limit.label} ${limit.used_percent}% used, resets ${resetTime(limit.resets_at)}`,
+    near: limit.used_percent >= NEAR_LIMIT,
+  }));
+  const context = usage?.context;
+  if (context) {
+    const tokens = context.used_tokens;
+    parts.push({
+      text: context.used_percent != null ? `Context ${context.used_percent}%`
+        : `Context ${tokens >= 1000 ? `${(tokens / 1000).toFixed(tokens >= 100000 ? 0 : 1)}k` : tokens} tokens`,
+      near: (context.used_percent ?? 0) >= NEAR_LIMIT,
+    });
+  }
+  return parts;
+}
+
+function renderUsage(line, usage) {
+  const parts = usageParts(usage);
+  line.replaceChildren(...parts.map(({ text, near }) => el("span", { className: near ? "near" : "", textContent: text })));
+  line.hidden = !parts.length;
+}
+
+/** How much of the most used limit is left, shown beside Implement. */
+function limitLeft(session) {
+  const limits = session?.usage?.limits ?? [];
+  if (!limits.length) return null;
+  const most = limits.reduce((a, b) => (b.used_percent > a.used_percent ? b : a));
+  return {
+    text: most.used_percent >= 100 ? `${most.label} limit hit, resets ${resetTime(most.resets_at)}`
+      : `${100 - most.used_percent}% of ${most.label} limit left`,
+    near: most.used_percent >= NEAR_LIMIT,
+  };
+}
+
+function updateTicketUsage() {
+  const session = ticketSession && (sessionCards.get(sessionKey(ticketSession))?.session ?? ticketSession);
+  const left = limitLeft(session);
+  for (const span of document.querySelectorAll("#tickets-dialog .ticket-usage")) {
+    span.hidden = !left;
+    span.textContent = left?.text ?? "";
+    span.classList.toggle("near", !!left?.near);
+  }
+}
+
 function sessionCard(session) {
   const name = el("b", { className: "path" });
   const harness = el("span", { className: "muted" });
@@ -252,13 +308,14 @@ function sessionCard(session) {
   const agents = el("div", { className: "session-agents", ariaLabel: "Subagents", hidden: true },
     el("strong", { className: "muted", textContent: "Subagents" }),
     el("ul", { className: "agent-tree", role: "tree", ariaLabel: "Subagents" }));
-  const card = { session, name, harness, status, statusText, elapsed, tools, agents };
+  const usage = el("div", { className: "usage", hidden: true });
+  const card = { session, name, harness, status, statusText, elapsed, tools, agents, usage };
   const action = button("Pending tickets", "", () => openTickets(card.session, action));
   card.action = action;
   card.item = el("li", { className: "session-card" },
     el("div", { className: "session-main" },
       el("div", { className: "session-project" }, sessionIcon(session), name, harness),
-      el("div", { className: "session-meta" }, status, elapsed, tools), agents),
+      el("div", { className: "session-meta" }, status, elapsed, tools), usage, agents),
     action);
   return card;
 }
@@ -298,10 +355,12 @@ async function refreshSessions() {
       card.elapsed.textContent = elapsedTime(session.elapsed_seconds);
       card.elapsed.setAttribute("aria-label", `Elapsed: ${card.elapsed.textContent}`);
       card.tools.textContent = `${session.tool_count} ${session.tool_count === 1 ? "tool" : "tools"}`;
+      renderUsage(card.usage, session.usage);
       card.agents.hidden = !session.agents?.length;
       if (!card.agents.hidden) updateSessionAgentTree(card.agents.lastElementChild, session.agents, session.harness);
       card.action.setAttribute("aria-label", `Pending tickets for ${project} (${card.harness.textContent})`);
     }
+    if (ticketsDialog.open) updateTicketUsage();
     setMessage("sessions-message", sessions.length ? null : "No sessions detected. Install hooks in Session settings, then start or resume a session.");
     setMessage("sessions-error", null);
   } catch (error) {
@@ -431,6 +490,12 @@ function ticketActions(ticket) {
   const action = implementButton(ticket);
   const controls = el("div", { className: "ticket-actions" }, action);
   if (ticket.blocked) controls.append(el("span", { className: "blocked", textContent: blockedReason(ticket) }));
+  else {
+    const left = limitLeft(ticketSession && (sessionCards.get(sessionKey(ticketSession))?.session ?? ticketSession));
+    const span = el("span", { className: `ticket-usage${left?.near ? " near" : ""}`, textContent: left?.text ?? "" });
+    span.hidden = !left;
+    controls.append(span);
+  }
   return controls;
 }
 

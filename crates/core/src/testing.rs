@@ -102,4 +102,12 @@ impl Clock for FakeClock {
     fn now(&self) -> Instant {
         self.start + *self.elapsed.lock().unwrap()
     }
+
+    /// Starts at [`FAKE_UNIX_START`] and moves with [`FakeClock::advance`].
+    fn unix_now(&self) -> i64 {
+        FAKE_UNIX_START + self.elapsed.lock().unwrap().as_secs() as i64
+    }
 }
+
+/// The Unix time a new [`FakeClock`] reports.
+pub const FAKE_UNIX_START: i64 = 1_800_000_000;

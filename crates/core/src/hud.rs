@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Session, SessionStatus};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HudRing {
     Neutral,
@@ -57,6 +57,11 @@ pub fn hud_summaries(sessions: &[Session]) -> Vec<HudSummary> {
             ring: HudRing::Neutral,
         });
         summary.session_count += 1;
+        if let Some(usage) = &session.usage {
+            let fractions: Vec<f64> =
+                usage.limits.iter().map(|l| f64::from(l.used_percent.min(100)) / 100.0).collect();
+            summary.ring = summary.ring.max(quota_ring(&fractions));
+        }
         if urgency(session.status) < urgency(summary.status) {
             summary.status = session.status;
         }
