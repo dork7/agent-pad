@@ -401,6 +401,8 @@ pub enum ImplementError {
     NotPending,
     /// A Ticket it is blocked by is still pending.
     Blocked,
+    /// The Session is Blocked on a request; Enter would answer it (ADR 0002).
+    SessionBlocked,
     WindowNotFound,
 }
 
@@ -436,12 +438,15 @@ impl State {
         if ticket.summary.blocked {
             return Err(ImplementError::Blocked);
         }
-        let harness = self
+        let session = self
             .list_sessions()
             .into_iter()
             .find(|s| s.session_id == session_id)
-            .map(|s| s.harness)
             .ok_or(ImplementError::Ticket(TicketError::UnknownSession))?;
+        if session.status == crate::SessionStatus::Blocked {
+            return Err(ImplementError::SessionBlocked);
+        }
+        let harness = session.harness;
         let text = self
             .implement_template(&harness)
             .replace(TICKET_PATH, &where_to_read(ticket_id))
@@ -449,7 +454,7 @@ impl State {
             .to_string();
         let target = self.window_target(session_id)
             .ok_or(ImplementError::WindowNotFound)?;
-        if !self.pastes.paste_in_window(text.clone(), true, target) {
+        if !self.pastes.run_in_window(text.clone(), target) {
             return Err(ImplementError::WindowNotFound);
         }
         Ok(text)

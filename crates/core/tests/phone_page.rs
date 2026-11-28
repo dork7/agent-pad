@@ -129,7 +129,7 @@ fn ticket_reads_use_encoded_ids_and_render_read_only_content() {
 fn implement_posts_only_ids_after_the_focus_note_and_reports_outcomes() {
     let page = phone_page();
     assert!(page.contains("fetch(`${ticketsPath(sid, ticket.id)}/implement`, { method: 'POST' })"));
-    assert!(page.contains("disabled: ticket.blocked"));
+    assert!(page.contains("disabled: ticket.blocked || sessionIsBlocked"));
     assert!(page.contains("`Blocked by ${blockers}`"));
     assert!(!page.contains("Focus the session’s terminal"));
     assert!(page.contains("typeof body?.error === 'string'"));
@@ -139,7 +139,7 @@ fn implement_posts_only_ids_after_the_focus_note_and_reports_outcomes() {
 #[test]
 fn the_page_offers_presets_and_a_snippets_tab() {
     let page = phone_page();
-    // Presets paste by ID next to the plain tap.
+    // Presets go by ID with Copy and Run.
     assert!(page.contains("{ id: skill.id, preset: preset.id }"));
     // Snippets come from /snippets, have their own tab and search, and paste by ID.
     assert!(page.contains("fetch('/snippets')"));
@@ -159,4 +159,33 @@ fn detected_sessions_are_labelled_detected_instead_of_a_guessed_status() {
     let page = phone_page();
     assert!(page.contains("detected: 'Detected'"));
     assert!(page.contains("session.detected ? 'detected' : session.status"));
+}
+
+#[test]
+fn skill_rows_expand_into_copy_and_run_and_never_act_on_a_single_tap() {
+    let page = phone_page();
+    // A row tap only toggles the expansion.
+    assert!(page.contains("onclick: () => { expanded = open ? null : skill.id;"));
+    assert!(page.contains("fetch('/copy'"));
+    assert!(page.contains("toast('Copied')"));
+    assert!(!page.contains("fetch('/paste'"), "the one-tap paste is gone");
+    // Run only exists inside a session, and is off while it is Blocked.
+    assert!(page.contains("if (session) {"));
+    assert!(page.contains("className: 'action primary', textContent: 'Run', disabled: blocked"));
+    assert!(page.contains("Answer the request first"));
+    assert!(page.contains("toast(`Running ${skillText(skill, preset)}"));
+    assert!(page.contains("The session’s window was not found. Nothing was sent."));
+}
+
+#[test]
+fn the_session_screen_has_skills_and_tickets_tabs_remembered_per_phone() {
+    let page = phone_page();
+    assert!(page.contains("id=\"tab-skills\""));
+    assert!(page.contains("id=\"tab-tickets\""));
+    assert!(page.contains("const TAB_KEY = 'agent-pad.session-tab';"));
+    assert!(page.contains("localStorage.setItem(TAB_KEY, tab)"));
+    // Switching tabs leaves the header alone and loads the session's pending tickets.
+    assert!(page.contains("if (!skillsTab) loadSessionTickets(route.sid);"));
+    // The back handler no longer touches an element that does not exist.
+    assert!(!page.contains("implement-note"));
 }

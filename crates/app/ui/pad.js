@@ -416,20 +416,6 @@ async function refreshPhones() {
   }
 }
 
-const sendEnter = byId("send-enter");
-invoke("settings").then((settings) => {
-  sendEnter.checked = settings.send_enter;
-  sendEnter.disabled = false;
-}).catch((error) => setMessage("sharing-error", `Could not load settings: ${error}`));
-sendEnter.addEventListener("change", async () => {
-  try {
-    await invoke("set_send_enter", { on: sendEnter.checked });
-  } catch (error) {
-    sendEnter.checked = !sendEnter.checked;
-    setMessage("sharing-error", `Could not save the setting: ${error}`);
-  }
-});
-
 const startAtLogin = byId("start-at-login");
 let checkingStartAtLogin = false;
 

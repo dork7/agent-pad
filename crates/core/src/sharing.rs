@@ -273,7 +273,7 @@ fn handle(state: &State, mut request: Request, token: &str) -> bool {
                     outside_view().boxed()
                 }
             }
-            (Method::Post, "/paste") => paste(state, device, &mut request).boxed(),
+            (Method::Post, "/copy") => copy(state, device, &mut request).boxed(),
             (Method::Post, "/heartbeat") => Response::empty(204).boxed(),
             _ => Response::from_string("not found")
                 .with_status_code(404)
@@ -304,8 +304,9 @@ fn handle(state: &State, mut request: Request, token: &str) -> bool {
     authenticated
 }
 
-/// `POST /paste` with `{"id": "<skill id>"}`. Only an ID is accepted; the Core builds the text.
-fn paste(state: &State, device: &str, request: &mut Request) -> Response<io::Cursor<Vec<u8>>> {
+/// `POST /copy` with `{"id": "<skill id>", "preset": "<preset id>"?}`: puts the Invocation on
+/// the computer's clipboard and nothing else. Only IDs are accepted; the Core builds the text.
+fn copy(state: &State, device: &str, request: &mut Request) -> Response<io::Cursor<Vec<u8>>> {
     #[derive(serde::Deserialize)]
     struct Body {
         id: String,
@@ -325,11 +326,10 @@ fn paste(state: &State, device: &str, request: &mut Request) -> Response<io::Cur
             &serde_json::json!({ "error": "expected {\"id\": ...}" }),
         );
     };
-    let result = match &preset {
-        Some(preset) => state.paste_preset_for_phone(device, &id, preset),
-        None => state.paste_for_phone(device, &id).map(|_| ()),
-    };
-    paste_result(result, &id)
+    match state.copy_for_phone(device, &id, preset.as_deref()) {
+        Ok(text) => server::json(&serde_json::json!({ "copied": text })),
+        Err(error) => paste_result(Err(error), &id),
+    }
 }
 
 fn paste_result(result: Result<(), PasteError>, id: &str) -> Response<io::Cursor<Vec<u8>>> {

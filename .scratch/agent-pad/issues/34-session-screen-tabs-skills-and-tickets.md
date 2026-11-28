@@ -4,12 +4,12 @@
 
 **Blocked by:** #21
 
-**Status:** ready-for-agent
+**Status:** done (manual checks pending)
 
 **GitHub:** #32
 
-- [ ] The header stays visible while switching tabs
-- [ ] Skills shows the harness's skills with the phone's View applied, plus Shared and Snippets
-- [ ] Tickets shows that session's pending Tickets and the Implement action from the existing feature
-- [ ] The last tab used is remembered per phone
-- [ ] Works at phone width in light and dark themes
+- [x] The header stays visible while switching tabs
+- [x] Skills shows the harness's skills with the phone's View applied, plus Shared and Snippets
+- [x] Tickets shows that session's pending Tickets and the Implement action from the existing feature
+- [x] The last tab used is remembered per phone
+- [x] Works at phone width in light and dark themes

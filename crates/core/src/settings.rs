@@ -18,8 +18,6 @@ use serde_json::{Map, Value};
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// Press Enter after every paste so a tap runs the skill. Off by default.
-    pub send_enter: bool,
     /// Known Phones, with their names and Views.
     pub phones: Vec<crate::phones::PhoneRecord>,
     /// Skill Directories the user added, each assigned to a Harness.

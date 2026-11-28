@@ -77,7 +77,7 @@ impl Phone {
     }
 
     fn tap(&self, id: &str) {
-        ureq::post(&format!("{}/paste", self.base))
+        ureq::post(&format!("{}/copy", self.base))
             .set("Cookie", &self.cookie)
             .send_json(json!({ "id": id }))
             .unwrap();
@@ -129,7 +129,7 @@ fn a_custom_harness_gets_its_own_tab_with_its_template() {
     assert_eq!(tabs[1]["name"], "Aider");
 
     phone.tap(&format!("{aider}:deploy"));
-    assert_eq!(paster.pasted(), ["/run deploy "]);
+    assert_eq!(paster.copied(), ["/run deploy "]);
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn editing_a_template_changes_the_text_on_the_next_tap() {
     core.reset_template("claude").unwrap();
     phone.tap("claude:tdd");
 
-    assert_eq!(paster.pasted(), ["/tdd ", "Please run /tdd ", "/tdd "]);
+    assert_eq!(paster.copied(), ["/tdd ", "Please run /tdd ", "/tdd "]);
 }
 
 #[test]

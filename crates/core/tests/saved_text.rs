@@ -115,7 +115,7 @@ fn presets_on_phone(phone: &Phone, skill: &str) -> Vec<(String, String)> {
 }
 
 #[test]
-fn presets_show_beside_the_skill_and_paste_the_full_line() {
+fn presets_show_beside_the_skill_and_copy_the_full_line() {
     let w = world();
     let high = w.core.add_preset("claude:review", "  high  ").unwrap();
     w.core
@@ -127,13 +127,14 @@ fn presets_show_beside_the_skill_and_paste_the_full_line() {
     assert_eq!(presets.len(), 2);
     assert!(presets_on_phone(&w.phone, "codex:plan").is_empty());
 
-    assert_eq!(w.phone.post("/paste", json!({"id": "claude:review"})), 200);
+    assert_eq!(w.phone.post("/copy", json!({"id": "claude:review"})), 200);
     assert_eq!(
         w.phone
-            .post("/paste", json!({"id": "claude:review", "preset": high})),
+            .post("/copy", json!({"id": "claude:review", "preset": high})),
         200
     );
-    assert_eq!(w.paster.pasted(), ["/review ", "/review high "]);
+    assert_eq!(w.paster.copied(), ["/review ", "/review high "]);
+    assert!(w.paster.pasted().is_empty(), "Copy never pastes");
 }
 
 #[test]
@@ -145,24 +146,24 @@ fn presets_are_edited_deleted_live_and_only_ids_are_accepted() {
 
     assert_eq!(
         w.phone
-            .post("/paste", json!({"id": "codex:plan", "preset": id})),
+            .post("/copy", json!({"id": "codex:plan", "preset": id})),
         404,
         "a preset of another skill"
     );
     assert_eq!(
         w.phone
-            .post("/paste", json!({"id": "claude:review", "text": "rm -rf"})),
+            .post("/copy", json!({"id": "claude:review", "text": "rm -rf"})),
         200,
-        "unknown fields are ignored; only the bare invocation is pasted"
+        "unknown fields are ignored; only the bare invocation is copied"
     );
     w.core.delete_preset(&id).unwrap();
     assert!(presets_on_phone(&w.phone, "claude:review").is_empty());
     assert_eq!(
         w.phone
-            .post("/paste", json!({"id": "claude:review", "preset": id})),
+            .post("/copy", json!({"id": "claude:review", "preset": id})),
         404
     );
-    assert_eq!(w.paster.pasted(), ["/review "]);
+    assert_eq!(w.paster.copied(), ["/review "]);
     assert_eq!(
         w.core.add_preset("claude:review", " "),
         Err(SettingsError::EmptyText)
