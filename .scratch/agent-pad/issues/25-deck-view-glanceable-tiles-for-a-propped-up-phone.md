@@ -4,13 +4,13 @@
 
 **Blocked by:** #21, #9
 
-**Status:** ready-for-agent
+**Status:** done (manual checks pending)
 
 **GitHub:** #23
 
-- [ ] A toggle at the top of Home switches between List and Deck and is remembered per phone
-- [ ] Deck tiles show icon, project, status and elapsed time, sorted by urgency
-- [ ] Blocked tiles are visibly larger and animate; the others stay calm
-- [ ] Tapping a tile opens the Session screen
-- [ ] The screen stays awake in Deck while the page is visible, using the existing wake lock and fallback
-- [ ] Layout works from small phones to tablets, in light and dark themes
+- [x] A toggle at the top of Home switches between List and Deck and is remembered per phone
+- [x] Deck tiles show icon, project, status and elapsed time, sorted by urgency
+- [x] Blocked tiles are visibly larger and animate; the others stay calm
+- [x] Tapping a tile opens the Session screen
+- [x] The screen stays awake in Deck while the page is visible, using the existing wake lock and fallback
+- [x] Layout works from small phones to tablets, in light and dark themes
