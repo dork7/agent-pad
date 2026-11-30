@@ -229,7 +229,7 @@
     </div>
     <p class="alerts-note">Alerts for Blocked and Done work only while this page is open and the screen is on.</p>
     <div id="sessions" role="list"></div>
-    <div id="deck" role="list" aria-label="Sessions" hidden></div>
+    <div id="deck" role="group" aria-label="Sessions" hidden></div>
     <button id="all-skills" class="home-card home-entry" type="button">All skills <span aria-hidden="true">›</span></button>
   </section>
   <div id="palette" hidden>
@@ -589,7 +589,7 @@
       const key = session.harness + ':' + session.session_id;
       let tile = deckTiles.get(key);
       if (!tile) {
-        tile = el('button', { type: 'button', className: 'tile', role: 'listitem', onclick: () => openPage('session', session.session_id) },
+        tile = el('button', { type: 'button', className: 'tile', onclick: () => openPage('session', session.session_id) },
           harnessIcon(session), el('span', { className: 'tile-project' }),
           el('span', { className: 'tile-foot' }, el('span', { className: 'tile-status' }), el('span', { className: 'tile-elapsed' })));
         deckTiles.set(key, tile);
