@@ -215,7 +215,10 @@ fn a_visible_pad_is_hidden_before_the_paste() {
     }));
 
     let phone = Phone::pair(&info);
-    assert_eq!(status(phone.tap(json!({ "id": "claude:tdd" }))), 404);
+    let old_paste = ureq::post(&format!("{}/paste", phone.base))
+        .set("Cookie", &phone.cookie)
+        .send_json(json!({ "id": "claude:tdd" }));
+    assert_eq!(status(old_paste), 404);
     core.paste_skill("claude:tdd").unwrap();
     core.paste_skill("claude:review").unwrap();
 
