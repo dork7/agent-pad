@@ -99,15 +99,17 @@ impl PasteQueue {
         thread::Builder::new()
             .name("agent-pad-paste".into())
             .spawn(move || {
+                // Handle clipboard-only jobs in arrival order before yielding each paste.
+                let rx = rx.into_iter().filter_map(|job| {
+                    if !matches!(job.action, Action::Copy) {
+                        return Some(job);
+                    }
+                    let result = paster.copy(&job.text).then_some(()).ok_or(InputError::InputFailed);
+                    let _ = job.done.send(result);
+                    None
+                });
                 // Ends when the queue (and so the last sender) is dropped.
                 for job in rx {
-                    // Copies go through the queue too, so a Run's clipboard restore can never
-                    // overwrite a Copy that arrived after it.
-                    if matches!(job.action, Action::Copy) {
-                        let result = paster.copy(&job.text).then_some(()).ok_or(InputError::InputFailed);
-                        let _ = job.done.send(result);
-                        continue;
-                    }
                     let pad = pad.read().unwrap().clone();
                     if pad.hide_if_visible() {
                         thread::sleep(FOCUS_RETURN_DELAY);
