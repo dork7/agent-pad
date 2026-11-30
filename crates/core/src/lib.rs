@@ -236,6 +236,14 @@ impl Core {
         *self.state.window.write().unwrap() = window;
     }
 
+    /// Focuses an existing session's window without simulating input.
+    pub fn raise_session_window(&self, session_id: &str) -> Result<(), RunError> {
+        let target = self.state.sessions.lock().unwrap().target(session_id)
+            .ok_or(RunError::WindowNotFound)?;
+        let window = self.state.window.read().unwrap().clone();
+        window.raise(&target).then_some(()).ok_or(RunError::WindowNotFound)
+    }
+
     /// Replace where GitHub issues come from, for example with a fake in tests.
     pub fn set_github_issues(&self, issues: Arc<dyn GithubIssues>) {
         *self.state.github.write().unwrap() = issues;
