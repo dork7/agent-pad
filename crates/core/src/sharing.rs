@@ -250,7 +250,7 @@ fn handle(state: &State, mut request: Request, token: &str) -> bool {
             (Method::Get, "/harnesses") => server::json(&state.harnesses_for_phone(device)).boxed(),
             (Method::Get, "/view") => server::json(&state.view_for_phone(device)).boxed(),
             (Method::Get, "/snippets") => server::json(&state.snippets_for_phone(device)).boxed(),
-            (Method::Post, "/paste-snippet") => paste_snippet(state, device, &mut request).boxed(),
+            (Method::Post, "/copy-snippet") => copy_snippet(state, device, &mut request).boxed(),
             (Method::Get, "/sessions") => server::json(&state.sessions_for_phone(device)).boxed(),
             (Method::Get, "/hook-status") => server::json(&serde_json::json!({
                 "installed": state.hooks_installed()
@@ -328,25 +328,26 @@ fn copy(state: &State, device: &str, request: &mut Request) -> Response<io::Curs
     };
     match state.copy_for_phone(device, &id, preset.as_deref()) {
         Ok(text) => server::json(&serde_json::json!({ "copied": text })),
-        Err(error) => paste_result(Err(error), &id),
+        Err(error) => copy_error(error),
     }
 }
 
-fn paste_result(result: Result<(), PasteError>, id: &str) -> Response<io::Cursor<Vec<u8>>> {
-    match result {
-        Ok(()) => server::json_status(200, &serde_json::json!({ "pasted": id })),
-        Err(PasteError::UnknownSkill) => {
+fn copy_error(error: PasteError) -> Response<io::Cursor<Vec<u8>>> {
+    match error {
+        PasteError::UnknownSkill => {
             server::json_status(404, &serde_json::json!({ "error": "unknown skill" }))
         }
-        Err(PasteError::NotInView) => server::json_status(
+        PasteError::NotInView => server::json_status(
             403,
             &serde_json::json!({ "error": "not in this phone's view" }),
         ),
-        Err(PasteError::UnknownPreset) => {
+        PasteError::UnknownPreset => {
             server::json_status(404, &serde_json::json!({ "error": "unknown preset" }))
         }
-        Err(PasteError::ClipboardUnavailable) => server::json_status(500, &serde_json::json!({"error": "clipboard unavailable"})),
-        Err(PasteError::UnknownSnippet) => {
+        PasteError::ClipboardUnavailable => {
+            server::json_status(500, &serde_json::json!({ "error": "clipboard unavailable" }))
+        }
+        PasteError::UnknownSnippet => {
             server::json_status(404, &serde_json::json!({ "error": "unknown snippet" }))
         }
     }
@@ -377,8 +378,8 @@ fn outside_view() -> Response<io::Cursor<Vec<u8>>> {
     )
 }
 
-/// `POST /paste-snippet` with `{"id": "<snippet id>"}`.
-fn paste_snippet(
+/// `POST /copy-snippet` with `{"id": "<snippet id>"}`.
+fn copy_snippet(
     state: &State,
     device: &str,
     request: &mut Request,
@@ -400,7 +401,10 @@ fn paste_snippet(
             &serde_json::json!({ "error": "expected {\"id\": ...}" }),
         );
     };
-    paste_result(state.paste_snippet_for_phone(device, &id), &id)
+    match state.copy_snippet_for_phone(device, &id) {
+        Ok(()) => server::json(&serde_json::json!({ "copied": id })),
+        Err(error) => copy_error(error),
+    }
 }
 
 fn header(name: &str, value: &str) -> Header {

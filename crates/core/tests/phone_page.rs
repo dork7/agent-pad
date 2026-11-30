@@ -141,11 +141,11 @@ fn the_page_offers_presets_and_a_snippets_tab() {
     let page = phone_page();
     // Presets go by ID with Copy and Run.
     assert!(page.contains("{ id: skill.id, preset: preset.id }"));
-    // Snippets come from /snippets, have their own tab and search, and paste by ID.
+    // Snippets come from /snippets, have their own tab and search, and copy by ID.
     assert!(page.contains("fetch('/snippets')"));
     assert!(page.contains("name: 'Snippets'"));
     assert!(page.contains("n.title.toLowerCase().includes(q) || n.text.toLowerCase().includes(q)"));
-    assert!(page.contains("fetch('/paste-snippet'"));
+    assert!(page.contains("fetch('/copy-snippet'"));
 }
 
 #[test]
@@ -175,8 +175,8 @@ fn the_session_screen_has_skills_and_tickets_tabs_remembered_per_phone() {
     let page = phone_page();
     assert!(page.contains("id=\"tab-skills\""));
     assert!(page.contains("id=\"tab-tickets\""));
-    assert!(page.contains("const TAB_KEY = 'agent-pad.session-tab';"));
-    assert!(page.contains("localStorage.setItem(TAB_KEY, tab)"));
+    assert!(page.contains("const TAB_KEY = 'agent_pad_session_tab';"));
+    assert!(page.contains("document.cookie = TAB_KEY"));
     // Switching tabs leaves the header alone and loads the session's pending tickets.
     assert!(page.contains("if (!skillsTab) loadSessionTickets(route.sid);"));
     // The back handler no longer touches an element that does not exist.

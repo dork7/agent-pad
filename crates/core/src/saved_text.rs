@@ -22,7 +22,7 @@ pub struct PresetRef {
     pub text: String,
 }
 
-/// Saved non-skill text pasted from the Snippets tab.
+/// Saved non-skill text copied from the Snippets tab.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snippet {
     pub id: String,
@@ -54,8 +54,8 @@ impl State {
         self.settings.lock().unwrap().snippets.clone()
     }
 
-    /// Pastes a snippet's text exactly as saved.
-    pub(crate) fn paste_snippet_for_phone(
+    /// Copies a snippet's text exactly as saved.
+    pub(crate) fn copy_snippet_for_phone(
         &self,
         device_id: &str,
         snippet_id: &str,
@@ -72,8 +72,7 @@ impl State {
         if !self.sees_snippets(device_id) {
             return Err(PasteError::NotInView);
         }
-        self.paste_text(text);
-        Ok(())
+        self.pastes.copy(text).map_err(|_| PasteError::ClipboardUnavailable)
     }
 }
 

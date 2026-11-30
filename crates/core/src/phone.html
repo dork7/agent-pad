@@ -53,6 +53,9 @@
   .session-tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
   .blocked-note { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--blocked);
     color: var(--blocked-tag); font-size: 14px; font-weight: 600; }
+  .snippet-item { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+  .snippet-item .snippet { min-width: 0; border: 0; }
+  .snippet-item .action { flex: none; }
   .row.snippet b { display: block; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row code { display: block; font: 600 17px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -201,6 +204,7 @@
   <section id="detail" hidden aria-labelledby="detail-title">
     <p id="detail-label" class="detail-label"></p>
     <h2 id="detail-title" tabindex="-1"></h2>
+    <p id="ticket-blocked-note" class="blocked-note" role="status" hidden>Answer the request first.</p>
     <div id="detail-body"></div>
   </section>
 </main>
@@ -351,24 +355,27 @@
       $('list').replaceChildren(el('p', { className: 'empty', textContent: 'No snippets match “' + $('q').value + '”.' }));
       return;
     }
-    $('list').replaceChildren(...shown.map(n => el('button', {
-      className: 'row snippet', role: 'listitem', onclick: () => pasteSnippet(n),
-      ariaLabel: (n.title || 'Snippet') + ', ' + n.text,
-    }, el('b', { textContent: n.title || n.text.split('\n')[0] }),
-       el('small', { textContent: n.text }))));
+    $('list').replaceChildren(...shown.map(n => {
+      const title = n.title || n.text.split('\n')[0];
+      return el('div', { className: 'snippet-item', role: 'listitem' },
+        el('div', { className: 'row snippet' }, el('b', { textContent: title }),
+          el('small', { textContent: n.text })),
+        el('button', { type: 'button', className: 'action', textContent: 'Copy',
+          ariaLabel: 'Copy ' + title, onclick: () => copySnippet(n) }));
+    }));
   }
 
-  async function pasteSnippet(snippet) {
+  async function copySnippet(snippet) {
     buzz(12);
     try {
-      const r = await fetch('/paste-snippet', {
+      const r = await fetch('/copy-snippet', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: snippet.id }),
       });
-      if (r.ok) toast('Pasted ' + (snippet.title || 'snippet'));
+      if (r.ok) toast('Copied');
       else if (r.status === 404 || r.status === 403) { buzz([30, 40, 30]); toast('That snippet is gone', true); load(); }
       else if (r.status === 401) { buzz([30, 40, 30]); toast('Sharing has stopped', true); }
-      else { buzz([30, 40, 30]); toast('Paste failed', true); }
+      else { buzz([30, 40, 30]); toast('Copy failed', true); }
     } catch (e) {
       buzz([30, 40, 30]);
       toast('Could not reach the computer', true);
@@ -403,8 +410,14 @@
   let route = home, sessions = null, pollingSessions = false, sessionError = '', homeScroll = 0, hooksInstalled = null;
   let sendingTicket = false, lastTicket = null, shownBlocked = null;
   // The Session screen tab, remembered per phone. Storage can be unavailable (private mode).
-  const TAB_KEY = 'agent-pad.session-tab';
-  let sessionTab = (() => { try { return localStorage.getItem(TAB_KEY) === 'tickets' ? 'tickets' : 'skills'; } catch (e) { return 'skills'; } })();
+  const TAB_KEY = 'agent_pad_session_tab';
+  function savedSessionTab() {
+    try {
+      return document.cookie.split(';').some(cookie => cookie.trim() === TAB_KEY + '=tickets')
+        ? 'tickets' : 'skills';
+    } catch (e) { return 'skills'; }
+  }
+  let sessionTab = savedSessionTab();
   const currentSession = () => route.page === 'session' || route.page === 'ticket'
     ? sessions?.find(s => s.session_id === route.sid) || null : null;
   const sessionBlocked = sid => sessions?.find(s => s.session_id === sid)?.status === 'blocked';
@@ -496,6 +509,8 @@
         showPage(home);
       }
       else renderSession(route.sid);
+    } else if (route.page === 'ticket') {
+      updateTicketAvailability(route.sid);
     }
   }
 
@@ -591,14 +606,15 @@
     } else if (changed) {
       render();
       for (const button of $('session-tickets').querySelectorAll('[data-implement]')) {
-        button.disabled = blocked || button.dataset.ticketBlocked === 'true';
+        setImplementAvailability(button, blocked, 'blocked-note');
       }
     }
   }
 
   function showSessionTab(tab) {
     sessionTab = tab;
-    try { localStorage.setItem(TAB_KEY, tab); } catch (e) { /* not remembered; still works */ }
+    try { document.cookie = TAB_KEY + '=' + tab + '; Path=/; Max-Age=31536000; SameSite=Strict'; }
+    catch (e) { /* not remembered; still works */ }
     const skillsTab = tab === 'skills';
     $('tab-skills').ariaSelected = String(skillsTab);
     $('tab-tickets').ariaSelected = String(!skillsTab);
@@ -689,9 +705,23 @@
     button.dataset.implement = '';
     button.dataset.ticketBlocked = String(!!ticket.blocked);
     if (ticket.blocked) button.setAttribute('aria-describedby', `blocked-${ticket.number}`);
-    else if (sessionIsBlocked) button.setAttribute('aria-describedby', 'blocked-note');
-    else if (sendingTicket) button.setAttribute('aria-disabled', 'true');
+    else setImplementAvailability(button, sessionIsBlocked, 'blocked-note');
+    if (sendingTicket) button.setAttribute('aria-disabled', 'true');
     return button;
+  }
+
+  function setImplementAvailability(button, sessionIsBlocked, noteId) {
+    if (button.dataset.ticketBlocked === 'true') return;
+    button.disabled = sessionIsBlocked;
+    if (sessionIsBlocked) button.setAttribute('aria-describedby', noteId);
+    else button.removeAttribute('aria-describedby');
+  }
+
+  function updateTicketAvailability(sid) {
+    const button = $('detail-action').querySelector('[data-implement]');
+    const blocked = sessionBlocked(sid);
+    $('ticket-blocked-note').hidden = !button || !blocked;
+    if (button) setImplementAvailability(button, blocked, 'ticket-blocked-note');
   }
 
   function renderTickets(panel, sid, tickets) {
@@ -721,15 +751,16 @@
     const body = $('detail-body');
     body.replaceChildren(ticketMeta(ticket));
     if (ticket.blocked) body.append(blockedReason(ticket));
-    else if (sessionBlocked(sid)) body.append(el('p', { className: 'blocked', textContent: 'Answer the request first' }));
-    if (!/^(done|closed$|wontfix$)/i.test(ticket.status?.trim() || '')) {
+    if (!/^(done|closed|wontfix)$/i.test(ticket.status?.trim() || '')) {
       $('detail-action').replaceChildren(implementButton(sid, ticket));
     }
+    updateTicketAvailability(sid);
     body.append(renderMarkdown(ticket.markdown));
   }
 
   function showDetailMessage(message) {
     $('detail-action').replaceChildren();
+    $('ticket-blocked-note').hidden = true;
     $('detail-body').replaceChildren(el('p', { role: 'status', className: 'empty', textContent: message }));
   }
 
