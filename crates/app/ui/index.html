@@ -224,15 +224,6 @@
         <p id="network-error" class="error" role="alert" hidden></p>
       </section>
 
-      <section class="card">
-        <label class="toggle">
-          <input id="send-enter" type="checkbox" disabled>
-          <span>
-            <b>Send Enter after paste</b>
-            <span class="muted">A tap runs the skill instead of only typing it.</span>
-          </span>
-        </label>
-      </section>
 
       <section class="card">
         <label class="toggle">
@@ -269,7 +260,7 @@
       <button class="btn" type="button" id="tickets-back" hidden>Back to tickets</button>
     </div>
     <div id="implement-warning" class="notice" hidden>
-      <p>The command is pasted and Enter is pressed in whichever app has focus after the Pad hides. Focus this session’s terminal before opening the Pad.</p>
+      <p>The command is sent to this session’s window and submitted when the window is found.</p>
       <div class="form-row">
         <button class="btn primary" type="button" id="implement-continue">Continue</button>
         <button class="btn" type="button" id="implement-cancel">Cancel</button>

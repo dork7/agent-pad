@@ -410,7 +410,7 @@ async function sendImplement(args, trigger, number) {
   setMessage("implement-status", null);
   try {
     await invoke("implement_ticket", args);
-    setMessage("implement-status", `Sent ticket #${number} to the focused app.`);
+    setMessage("implement-status", `Sent ticket #${number} to this session.`);
     if (ticketsDialog.open && request === ticketsRequest) ticketsDialog.close();
   } catch (error) {
     if (ticketsDialog.open && request === ticketsRequest) setMessage("tickets-error", error);

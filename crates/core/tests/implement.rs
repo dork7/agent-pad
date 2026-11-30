@@ -164,6 +164,24 @@ fn blocked_done_and_unknown_tickets_are_refused() {
 }
 
 #[test]
+fn implement_is_refused_while_the_session_is_blocked_on_a_request() {
+    let w = world();
+    let response = ureq::post(&w.core.url("/hooks/claude"))
+        .set("X-Agent-Pad-Process-Id", "4242")
+        .send_json(json!({
+            "session_id": "claude-1", "cwd": w._project.path(),
+            "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {},
+        }))
+        .unwrap();
+    assert_eq!(response.status(), 204);
+
+    let (status, body) = post(&implement_url(&w.core.url(""), "claude-1", READY), None);
+    assert_eq!(status, 409);
+    assert_eq!(body["error"], "answer the session request first");
+    assert!(w.paster.events().is_empty());
+}
+
+#[test]
 fn the_template_is_per_harness_editable_and_persisted() {
     let w = world();
     assert_eq!(

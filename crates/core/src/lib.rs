@@ -87,15 +87,18 @@ pub enum PasteError {
     UnknownPreset,
     /// No snippet has this ID.
     UnknownSnippet,
+    ClipboardUnavailable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunError {
     UnknownSession,
     UnknownSkill,
+    UnknownPreset,
     WrongHarness,
     Blocked,
     WindowNotFound,
+    InputFailed,
 }
 
 impl std::fmt::Display for RunError {
@@ -103,27 +106,57 @@ impl std::fmt::Display for RunError {
         f.write_str(match self {
             Self::UnknownSession => "unknown session",
             Self::UnknownSkill => "unknown skill",
+            Self::UnknownPreset => "unknown preset",
             Self::WrongHarness => "skill does not belong to this session's harness",
             Self::Blocked => "answer the session request first",
             Self::WindowNotFound => "session window was not found",
+            Self::InputFailed => "could not send input to the session window",
         })
     }
 }
 
+/// The text Copy and Run use: the Invocation, or the Invocation, a preset and a trailing space.
+/// `None` when the skill has no preset with this ID.
+pub(crate) fn invocation_text(skill: &Skill, preset_id: Option<&str>) -> Option<String> {
+    let Some(preset_id) = preset_id else {
+        return Some(skill.invocation.clone());
+    };
+    let preset = skill.presets.iter().find(|p| p.id == preset_id)?;
+    Some(format!("{} {} ", skill.invocation.trim_end(), preset.text.trim()))
+}
+
 impl State {
-    pub(crate) fn run_skill_in_session(&self, session_id: &str, skill_id: &str) -> Result<Skill, RunError> {
+    /// Run (ADR 0002): raises the session's window, pastes the Invocation (plus preset) and
+    /// presses Enter. Never falls back to the focused app.
+    pub(crate) fn run_skill_in_session(
+        &self,
+        session_id: &str,
+        skill_id: &str,
+        preset_id: Option<&str>,
+    ) -> Result<(Skill, String), RunError> {
         let session = self.list_sessions().into_iter().find(|s| s.session_id == session_id)
             .ok_or(RunError::UnknownSession)?;
         if session.status == SessionStatus::Blocked { return Err(RunError::Blocked); }
         let skill = self.scan().into_iter().find(|s| s.id == skill_id)
             .ok_or(RunError::UnknownSkill)?;
-        if skill.harness != session.harness { return Err(RunError::WrongHarness); }
+        if skill.harness != session.harness && skill.harness != "shared" {
+            return Err(RunError::WrongHarness);
+        }
+        let text = invocation_text(&skill, preset_id).ok_or(RunError::UnknownPreset)?;
         let target = self.sessions.lock().unwrap().target(session_id)
             .ok_or(RunError::WindowNotFound)?;
-        if !self.pastes.paste_in_window(skill.invocation.clone(), true, target) {
-            return Err(RunError::WindowNotFound);
-        }
-        Ok(skill)
+        self.pastes.run_in_window(text.clone(), target).map_err(|error| match error {
+            paste::InputError::WindowNotFound => RunError::WindowNotFound,
+            paste::InputError::InputFailed => RunError::InputFailed,
+        })?;
+        Ok((skill, text))
+    }
+
+    /// Copy: puts the Invocation (plus preset) on the computer's clipboard and nothing else.
+    pub(crate) fn copy_skill(&self, skill: &Skill, preset_id: Option<&str>) -> Result<String, PasteError> {
+        let text = invocation_text(skill, preset_id).ok_or(PasteError::UnknownPreset)?;
+        self.pastes.copy(text.clone()).map_err(|_| PasteError::ClipboardUnavailable)?;
+        Ok(text)
     }
 
     /// Scans for skills now with the current settings. Skills are never cached.
@@ -162,16 +195,28 @@ impl State {
         Ok(skill)
     }
 
-    /// Pastes `text` through the queue, followed by Enter if that setting is on.
+    /// Pastes `text` at the cursor of the focused app through the queue. Never presses Enter.
     pub(crate) fn paste_text(&self, text: String) {
-        let enter = self.settings.lock().unwrap().send_enter;
-        self.pastes.paste(text, enter);
+        self.pastes.paste(text);
     }
 }
 
 impl Core {
+    /// Runs a skill in a session's window: raise, paste, Enter. See [`State::run_skill_in_session`].
     pub fn run_skill_in_session(&self, session_id: &str, skill_id: &str) -> Result<Skill, RunError> {
-        self.state.run_skill_in_session(session_id, skill_id)
+        self.state.run_skill_in_session(session_id, skill_id, None).map(|(skill, _)| skill)
+    }
+
+    /// Runs a skill with one of its presets in a session's window. Returns the text sent.
+    pub fn run_preset_in_session(&self, session_id: &str, skill_id: &str, preset_id: &str) -> Result<String, RunError> {
+        self.state.run_skill_in_session(session_id, skill_id, Some(preset_id)).map(|(_, text)| text)
+    }
+
+    /// Puts a skill's Invocation (plus an optional preset) on the clipboard. Returns the text.
+    pub fn copy_skill(&self, skill_id: &str, preset_id: Option<&str>) -> Result<String, PasteError> {
+        let skill = self.state.scan().into_iter().find(|s| s.id == skill_id)
+            .ok_or(PasteError::UnknownSkill)?;
+        self.state.copy_skill(&skill, preset_id)
     }
 
     pub fn start(config: CoreConfig) -> io::Result<Core> {
@@ -250,13 +295,6 @@ impl Core {
     /// Current settings.
     pub fn settings(&self) -> Settings {
         self.state.settings.lock().unwrap().clone()
-    }
-
-    /// Turns "Send Enter after paste" on or off. Applies to the next paste and is saved.
-    pub fn set_send_enter(&self, on: bool) -> io::Result<()> {
-        let mut settings = self.state.settings.lock().unwrap();
-        settings.send_enter = on;
-        settings::save(&self.state.home, &settings)
     }
 
     /// Known Phones with name, online state, last seen and View.

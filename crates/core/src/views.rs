@@ -103,12 +103,14 @@ impl State {
         skills::harnesses(&self.skills_for_phone(device_id), &settings)
     }
 
-    /// Pastes a skill for this Phone, refusing skills outside its View.
-    pub(crate) fn paste_for_phone(
+    /// Copies a skill (plus an optional preset) to the clipboard for this Phone, refusing
+    /// skills outside its View. Returns the copied text.
+    pub(crate) fn copy_for_phone(
         &self,
         device_id: &str,
         skill_id: &str,
-    ) -> Result<Skill, PasteError> {
+        preset_id: Option<&str>,
+    ) -> Result<String, PasteError> {
         let view = self.view_for_phone(device_id);
         let skill = self
             .scan()
@@ -118,8 +120,7 @@ impl State {
         if !sees(view.as_deref(), &skill) {
             return Err(PasteError::NotInView);
         }
-        self.paste_text(skill.invocation.clone());
-        Ok(skill)
+        self.copy_skill(&skill, preset_id)
     }
 
     /// Replaces a Phone's View. Every chip must exist.

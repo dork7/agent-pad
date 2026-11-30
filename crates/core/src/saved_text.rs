@@ -4,7 +4,6 @@
 use serde::{Deserialize, Serialize};
 
 use crate::settings::SettingsError;
-use crate::views;
 use crate::{Core, PasteError, State};
 
 /// A saved suffix for one skill, e.g. `high` for a review skill.
@@ -41,37 +40,6 @@ fn new_id() -> String {
 }
 
 impl State {
-    /// Pastes a skill with one of its presets for this Phone: the Invocation, the preset, then a
-    /// trailing space.
-    pub(crate) fn paste_preset_for_phone(
-        &self,
-        device_id: &str,
-        skill_id: &str,
-        preset_id: &str,
-    ) -> Result<(), PasteError> {
-        let skill = self
-            .skills_for_phone_unfiltered(skill_id)
-            .ok_or(PasteError::UnknownSkill)?;
-        if !views::sees(self.view_for_phone(device_id).as_deref(), &skill) {
-            return Err(PasteError::NotInView);
-        }
-        let preset = skill
-            .presets
-            .iter()
-            .find(|p| p.id == preset_id)
-            .ok_or(PasteError::UnknownPreset)?;
-        self.paste_text(format!(
-            "{} {} ",
-            skill.invocation.trim_end(),
-            preset.text.trim()
-        ));
-        Ok(())
-    }
-
-    fn skills_for_phone_unfiltered(&self, skill_id: &str) -> Option<crate::Skill> {
-        self.scan().into_iter().find(|s| s.id == skill_id)
-    }
-
     /// Whether this Phone's View includes the Snippets chip.
     fn sees_snippets(&self, device_id: &str) -> bool {
         self.view_for_phone(device_id)

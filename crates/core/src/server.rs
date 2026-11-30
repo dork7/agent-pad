@@ -77,22 +77,25 @@ pub(crate) fn run_response(state: &State, path: &str, request: &mut Request, dev
     let Some(session) = decode_segment(session) else {
         return json_status(404, &json!({"error": "unknown session"}));
     };
+    // Only a skill ID and an optional preset ID: the Core builds the text.
     #[derive(serde::Deserialize)]
-    struct Body { id: String }
+    struct Body { id: String, #[serde(default)] preset: Option<String> }
     let mut body = String::new();
     let parsed = request.as_reader().take(64 * 1024).read_to_string(&mut body)
         .ok().and_then(|_| serde_json::from_str::<Body>(&body).ok());
-    let Some(Body { id }) = parsed else {
+    let Some(Body { id, preset }) = parsed else {
         return json_status(400, &json!({"error": "expected skill id"}));
     };
     if device.is_some_and(|device| !state.skills_for_phone(device).iter().any(|skill| skill.id == id)) {
         return json_status(403, &json!({"error": "not in this phone's view"}));
     }
-    match state.run_skill_in_session(&session, &id) {
-        Ok(skill) => json(&json!({"running": skill.invocation})),
+    match state.run_skill_in_session(&session, &id, preset.as_deref()) {
+        Ok((_, text)) => json(&json!({"running": text})),
         Err(RunError::UnknownSession | RunError::UnknownSkill) => json_status(404, &json!({"error": "session or skill not found"})),
+        Err(RunError::UnknownPreset) => json_status(404, &json!({"error": "unknown preset"})),
         Err(RunError::WrongHarness) => json_status(409, &json!({"error": "skill does not belong to this session's harness"})),
         Err(RunError::Blocked) => json_status(409, &json!({"error": "answer the session request first"})),
+        Err(RunError::InputFailed) => json_status(500, &json!({"error": RunError::InputFailed.to_string()})),
         Err(RunError::WindowNotFound) => json_status(409, &json!({"error": "session window was not found"})),
     }
 }
@@ -156,9 +159,13 @@ pub(crate) fn implement_response(state: &State, path: &str) -> Response<io::Curs
             409,
             &json!({"error": "blocked by a ticket that is still pending"}),
         ),
+        Err(ImplementError::SessionBlocked) => {
+            json_status(409, &json!({"error": "answer the session request first"}))
+        }
         Err(ImplementError::NotPending) => {
             json_status(409, &json!({"error": "this ticket is already done"}))
         }
+        Err(ImplementError::InputFailed) => json_status(500, &json!({"error": RunError::InputFailed.to_string()})),
         Err(ImplementError::WindowNotFound) => json_status(
             409, &json!({"error": "session window was not found"}),
         ),

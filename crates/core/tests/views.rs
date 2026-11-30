@@ -108,7 +108,7 @@ impl Phone {
     }
 
     fn tap(&self, id: &str) -> u16 {
-        match ureq::post(&format!("{}/paste", self.base))
+        match ureq::post(&format!("{}/copy", self.base))
             .set("Cookie", &self.cookie)
             .send_json(json!({ "id": id }))
         {
@@ -196,7 +196,7 @@ fn a_phone_with_nothing_assigned_gets_an_empty_list_and_an_empty_view() {
 }
 
 #[test]
-fn a_phone_cannot_paste_outside_its_view() {
+fn a_phone_cannot_copy_outside_its_view() {
     let w = world();
     let (a, b) = (Phone::pair(&w.core, &w.info), Phone::pair(&w.core, &w.info));
     w.core
@@ -206,7 +206,7 @@ fn a_phone_cannot_paste_outside_its_view() {
     assert_eq!(a.tap("claude:tdd"), 403);
     assert_eq!(a.tap("codex:plan"), 200);
     assert_eq!(b.tap("claude:tdd"), 200, "other phones are unaffected");
-    assert_eq!(w.paster.pasted(), ["$plan ", "/tdd "]);
+    assert_eq!(w.paster.copied(), ["$plan ", "/tdd "]);
 }
 
 #[test]

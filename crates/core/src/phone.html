@@ -21,6 +21,7 @@
     }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent;
     overflow-x: hidden; -webkit-text-size-adjust: 100%; }
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -34,13 +35,24 @@
   .row { display: block; width: 100%; min-height: 56px; text-align: left; padding: 12px 4px;
     border-bottom: 1px solid var(--line); }
   .row:active { background: var(--surface-2); }
-  .with-presets { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
-  .with-presets .row { border-bottom: 0; padding-bottom: 6px; }
-  .presets { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 4px; }
+  .skill { border-bottom: 1px solid var(--line); }
+  .skill > .row { border-bottom: 0; }
+  .skill.open > .row { background: var(--surface-2); border-radius: 12px 12px 0 0; }
+  .skill-actions { display: grid; gap: 10px; padding: 4px 4px 12px; }
+  .action-row { display: flex; gap: 8px; }
+  .action-row .action { flex: 1; min-height: 48px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; }
   .presets button { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--accent);
     color: var(--accent); font: 600 14px ui-monospace, SFMono-Regular, Menlo, monospace; max-width: 100%;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .presets button:active { background: var(--surface-2); }
+  .presets button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+  .session-tabs { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    margin: 0 0 8px; padding: 4px; border-radius: 14px; background: var(--surface-2); }
+  .session-tabs button { min-height: 44px; border-radius: 10px; font-size: 15px; font-weight: 600; color: var(--muted); }
+  .session-tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .blocked-note { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--blocked);
+    color: var(--blocked-tag); font-size: 14px; font-weight: 600; }
   .row.snippet b { display: block; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row code { display: block; font: 600 17px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -177,8 +189,14 @@
   <div id="palette" hidden>
     <button id="picker-back" class="picker-back" type="button">‹ Home</button>
     <div id="session-header" class="session-header" hidden></div>
-    <h1>Agent Pad</h1>
+    <nav id="session-tabs" class="session-tabs" role="tablist" aria-label="Session" hidden>
+      <button id="tab-skills" type="button" role="tab" aria-controls="list">Skills</button>
+      <button id="tab-tickets" type="button" role="tab" aria-controls="session-tickets">Tickets</button>
+    </nav>
+    <p id="blocked-note" class="blocked-note" role="status" hidden>Answer the request first. Run and Implement are off while this agent waits for you.</p>
+    <h1 id="picker-title">All skills</h1>
     <div id="list" role="list"></div>
+    <div id="session-tickets" role="tabpanel" aria-labelledby="tab-tickets" hidden></div>
   </div>
   <section id="detail" hidden aria-labelledby="detail-title">
     <p id="detail-label" class="detail-label"></p>
@@ -206,6 +224,8 @@
   // servers that support range requests, and data URIs need none.
   const KEEPAWAKE_MP4 = 'data:video/mp4;base64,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X21lPTEgdHJlbGxpcz0xIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0xIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NDAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4wMACAAAAADmWIhAW///8PRQABT3+AARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAGQZo4CvqAARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAc=';
   let harnesses = [], skills = [], snippets = [], active = null, toastTimer = null, view = null, viewKey = null;
+  // The skill row that is expanded into Copy, Run and presets, and the preset chosen in it.
+  let expanded = null, chosenPreset = null;
   const $ = id => document.getElementById(id);
   const el = (tag, props = {}, ...children) => {
     const node = Object.assign(document.createElement(tag), props);
@@ -278,23 +298,50 @@
       $('list').replaceChildren(el('p', { className: 'empty', textContent: 'No skills match “' + $('q').value + '”.' }));
       return;
     }
-    $('list').replaceChildren(...shown.map(s => {
-      const row = el('button', {
-        className: 'row', onclick: () => paste(s),
-        ariaLabel: s.name + (s.description ? ', ' + s.description : ''),
-      }, el('code', { textContent: s.invocation.trim() }),
-         el('small', { textContent: s.description || s.name }));
-      if (!s.presets || !s.presets.length) {
-        row.setAttribute('role', 'listitem');
-        return row;
-      }
-      // Presets: one-tap buttons for the Invocation plus a saved suffix.
-      const presets = el('div', { className: 'presets' }, ...s.presets.map(p => el('button', {
-        type: 'button', textContent: p.text, ariaLabel: s.invocation.trim() + ' ' + p.text,
-        onclick: () => paste(s, p),
-      })));
-      return el('div', { className: 'with-presets', role: 'listitem' }, row, presets);
+    const session = route.page === 'session' ? currentSession() : null;
+    $('list').replaceChildren(...shown.map(s => skillRow(s, session)));
+  }
+
+  const skillText = (skill, preset) => skill.invocation.trim() + (preset ? ' ' + preset.text : '');
+
+  // A tap only expands the row; Copy and Run are separate buttons, so a single tap never runs
+  // anything. All skills (no session) offers Copy only (ADR 0002).
+  function skillRow(skill, session) {
+    const open = expanded === skill.id;
+    const row = el('button', {
+      type: 'button', className: 'row', ariaExpanded: String(open),
+      ariaLabel: skill.name + (skill.description ? ', ' + skill.description : ''),
+      onclick: () => { expanded = open ? null : skill.id; chosenPreset = null; buzz(5); render(); },
+    }, el('code', { textContent: skill.invocation.trim() }),
+       el('small', { textContent: skill.description || skill.name }));
+    const item = el('div', { className: open ? 'skill open' : 'skill', role: 'listitem' }, row);
+    if (!open) return item;
+    const preset = skill.presets?.find(p => p.id === chosenPreset) || null;
+    const panel = el('div', { className: 'skill-actions' });
+    if (skill.presets?.length) {
+      panel.append(el('div', { className: 'presets', role: 'group', ariaLabel: 'Presets' },
+        ...skill.presets.map(p => el('button', {
+          type: 'button', textContent: p.text, ariaPressed: String(p.id === chosenPreset),
+          onclick: () => { chosenPreset = p.id === chosenPreset ? null : p.id; buzz(5); render(); },
+        }))));
+    }
+    const actions = el('div', { className: 'action-row' }, el('button', {
+      type: 'button', className: 'action', textContent: 'Copy', ariaLabel: 'Copy ' + skillText(skill, preset),
+      onclick: () => copySkill(skill, preset),
     }));
+    if (session) {
+      const blocked = session.status === 'blocked';
+      const run = el('button', {
+        type: 'button', className: 'action primary', textContent: 'Run', disabled: blocked,
+        ariaLabel: `Run ${skillText(skill, preset)} in ${projectName(session.project_folder)}`,
+        onclick: () => runSkill(session.session_id, skill, preset),
+      });
+      if (blocked) run.setAttribute('aria-describedby', 'blocked-note');
+      actions.append(run);
+    }
+    panel.append(actions);
+    item.append(panel);
+    return item;
   }
 
   function renderSnippets() {
@@ -328,18 +375,21 @@
     }
   }
 
-  async function paste(skill, preset) {
-    if (route.page === 'session') return runSkill(route.sid, skill);
+  // The phone sends only a skill ID and an optional preset ID; the Core builds the text.
+  const skillBody = (skill, preset) => JSON.stringify(preset ? { id: skill.id, preset: preset.id } : { id: skill.id });
+
+  // Copy puts the Invocation on the computer's clipboard and does nothing else.
+  async function copySkill(skill, preset) {
     buzz(12);
     try {
-      const r = await fetch('/paste', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(preset ? { id: skill.id, preset: preset.id } : { id: skill.id }),
+      const r = await fetch('/copy', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: skillBody(skill, preset),
       });
-      if (r.ok) toast('Pasted ' + skill.invocation.trim() + (preset ? ' ' + preset.text : ''));
+      if (r.ok) toast('Copied');
       else if (r.status === 404) { buzz([30, 40, 30]); toast(preset ? 'That preset is gone' : 'That skill is gone', true); load(); }
+      else if (r.status === 403) { buzz([30, 40, 30]); toast('That skill is outside this phone’s View', true); load(); }
       else if (r.status === 401) { buzz([30, 40, 30]); toast('Sharing has stopped', true); }
-      else { buzz([30, 40, 30]); toast('Paste failed', true); }
+      else { buzz([30, 40, 30]); toast('Copy failed', true); }
     } catch (e) {
       buzz([30, 40, 30]);
       toast('Could not reach the computer', true);
@@ -351,7 +401,13 @@
   const sessionCards = new Map();
   const home = { page: 'home' };
   let route = home, sessions = null, pollingSessions = false, sessionError = '', homeScroll = 0, hooksInstalled = null;
-  let implementConfirmed = false, sendingTicket = false;
+  let sendingTicket = false, lastTicket = null, shownBlocked = null;
+  // The Session screen tab, remembered per phone. Storage can be unavailable (private mode).
+  const TAB_KEY = 'agent-pad.session-tab';
+  let sessionTab = (() => { try { return localStorage.getItem(TAB_KEY) === 'tickets' ? 'tickets' : 'skills'; } catch (e) { return 'skills'; } })();
+  const currentSession = () => route.page === 'session' || route.page === 'ticket'
+    ? sessions?.find(s => s.session_id === route.sid) || null : null;
+  const sessionBlocked = sid => sessions?.find(s => s.session_id === sid)?.status === 'blocked';
 
   function projectName(path) {
     return path.split(/[\\/]/).filter(Boolean).pop() || path;
@@ -508,8 +564,6 @@
       header.dataset.sid = sid;
       header.replaceChildren(el('h2'), el('span', { className: 'session-meta' }),
         el('p', { className: 'project-path' }), el('p', { className: 'session-meta' }),
-        el('button', { type: 'button', className: 'action', textContent: 'Pending tickets',
-          onclick: () => openPage('tickets', sid) }),
         el('section', { className: 'agent-section', ariaLabel: 'Subagents' },
           el('h3', { textContent: 'Subagents' }), el('ul', { className: 'agent-tree', role: 'tree', ariaLabel: 'Subagents' })));
     }
@@ -526,22 +580,77 @@
     const section = header.lastElementChild;
     section.hidden = !session.agents?.length;
     if (!section.hidden) updateAgentTree(section.lastElementChild, session.agents, session.harness);
+    // Run and Implement turn off while the agent waits on a request, and back on after.
+    const blocked = session.status === 'blocked';
+    $('blocked-note').hidden = !blocked;
+    const changed = shownBlocked !== null && shownBlocked !== blocked;
+    shownBlocked = blocked;
     if (!tabs().some(t => t.id === active)) {
       active = session.harness;
       render();
+    } else if (changed) {
+      render();
+      for (const button of $('session-tickets').querySelectorAll('[data-implement]')) {
+        button.disabled = blocked || button.dataset.ticketBlocked === 'true';
+      }
     }
   }
 
-  async function runSkill(sid, skill) {
+  function showSessionTab(tab) {
+    sessionTab = tab;
+    try { localStorage.setItem(TAB_KEY, tab); } catch (e) { /* not remembered; still works */ }
+    const skillsTab = tab === 'skills';
+    $('tab-skills').ariaSelected = String(skillsTab);
+    $('tab-tickets').ariaSelected = String(!skillsTab);
+    $('list').hidden = !skillsTab;
+    $('session-tickets').hidden = skillsTab;
+    syncDock();
+    if (!skillsTab) loadSessionTickets(route.sid);
+  }
+
+  // The dock holds harness tabs and search, which only the skill list uses.
+  function syncDock() {
+    const picker = route.page === 'palette' || (route.page === 'session' && sessionTab === 'skills');
+    $('palette-dock').hidden = !picker;
+    $('detail-dock').hidden = route.page !== 'ticket';
+    document.querySelector('.dock').hidden = !picker && route.page !== 'ticket';
+  }
+
+  async function loadSessionTickets(sid) {
+    const panel = $('session-tickets');
+    if (!panel.childElementCount) panel.replaceChildren(el('p', { role: 'status', className: 'empty', textContent: 'Loading…' }));
+    try {
+      const response = await fetch(ticketsPath(sid), { cache: 'no-store' });
+      if (!response.ok) throw new Error(await responseError(response, 'Could not load tickets.'));
+      const tickets = await response.json();
+      if (route.page === 'session' && route.sid === sid) renderTickets(panel, sid, tickets);
+    } catch (error) {
+      if (route.page === 'session' && route.sid === sid) {
+        panel.replaceChildren(el('p', { role: 'status', className: 'empty', textContent: error.message }));
+      }
+    }
+  }
+
+  // Core refusals that read better in the phone's words.
+  const RUN_ERRORS = {
+    'session window was not found': 'The session’s window was not found. Nothing was sent.',
+    'answer the session request first': 'Answer the request first',
+  };
+
+  // Run raises the session's window, pastes, presses Enter and restores the clipboard. It
+  // never falls back to the focused app.
+  async function runSkill(sid, skill, preset) {
     buzz(12);
     try {
       const response = await fetch(`/sessions/${encodeURIComponent(sid)}/run`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: skill.id }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: skillBody(skill, preset),
       });
-      if (!response.ok) throw new Error(await responseError(response, 'Could not run the skill.'));
+      if (!response.ok) {
+        const message = await responseError(response, 'Could not run the skill.');
+        throw new Error(RUN_ERRORS[message] || message);
+      }
       const session = sessions?.find(item => item.session_id === sid);
-      toast(`Running ${skill.invocation.trim()}${session ? ' in ' + projectName(session.project_folder) : ''}`);
+      toast(`Running ${skillText(skill, preset)}${session ? ' in ' + projectName(session.project_folder) : ''}`);
     } catch (error) {
       buzz([30, 40, 30]);
       toast(error.message, true);
@@ -574,33 +683,36 @@
   }
 
   function implementButton(sid, ticket) {
+    const sessionIsBlocked = sessionBlocked(sid);
     const button = el('button', { type: 'button', className: 'action primary', textContent: 'Implement',
-      disabled: ticket.blocked, onclick: () => implement(sid, ticket) });
+      disabled: ticket.blocked || sessionIsBlocked, onclick: () => implement(sid, ticket) });
     button.dataset.implement = '';
+    button.dataset.ticketBlocked = String(!!ticket.blocked);
     if (ticket.blocked) button.setAttribute('aria-describedby', `blocked-${ticket.number}`);
+    else if (sessionIsBlocked) button.setAttribute('aria-describedby', 'blocked-note');
     else if (sendingTicket) button.setAttribute('aria-disabled', 'true');
     return button;
   }
 
-  function renderTickets(sid, tickets, previous) {
-    const body = $('detail-body');
+  function renderTickets(panel, sid, tickets) {
     if (!tickets.length) {
-      showDetailMessage('No pending tickets in this project.');
+      panel.replaceChildren(el('p', { role: 'status', className: 'empty', textContent: 'No pending tickets in this project.' }));
       return;
     }
     let returnFocus;
-    const list = el('div', { role: 'list' });
+    const list = el('div', { role: 'list', ariaLabel: 'Pending tickets' });
     for (const ticket of tickets) {
-      const link = el('button', { type: 'button', className: 'ticket-link', onclick: () => openPage('ticket', sid, ticket.id) },
+      const link = el('button', { type: 'button', className: 'ticket-link', onclick: () => { lastTicket = ticket.id; openPage('ticket', sid, ticket.id); } },
         el('span', { className: 'ticket-number', textContent: `#${ticket.number}` }),
         el('strong', { className: 'ticket-title', textContent: ticket.title }), ticketMeta(ticket));
-      if (ticket.id === previous.tid) returnFocus = link;
+      if (ticket.id === lastTicket) returnFocus = link;
       const row = el('div', { className: 'ticket', role: 'listitem' }, link, implementButton(sid, ticket));
       if (ticket.blocked) row.append(blockedReason(ticket));
       list.append(row);
     }
-    body.replaceChildren(list);
-    if (returnFocus && document.activeElement === $('detail-title')) returnFocus.focus();
+    const focusReturns = returnFocus && (document.activeElement === document.body || !document.activeElement);
+    panel.replaceChildren(list);
+    if (focusReturns) returnFocus.focus({ preventScroll: true });
   }
 
   function renderTicket(sid, ticket) {
@@ -609,6 +721,7 @@
     const body = $('detail-body');
     body.replaceChildren(ticketMeta(ticket));
     if (ticket.blocked) body.append(blockedReason(ticket));
+    else if (sessionBlocked(sid)) body.append(el('p', { className: 'blocked', textContent: 'Answer the request first' }));
     if (!/^(done|closed$|wontfix$)/i.test(ticket.status?.trim() || '')) {
       $('detail-action').replaceChildren(implementButton(sid, ticket));
     }
@@ -620,14 +733,13 @@
     $('detail-body').replaceChildren(el('p', { role: 'status', className: 'empty', textContent: message }));
   }
 
-  async function loadTickets(current, previous) {
+  async function loadTicket(current) {
     try {
       const response = await fetch(ticketsPath(current.sid, current.tid), { cache: 'no-store' });
       if (!response.ok) throw new Error(await responseError(response, 'Could not load tickets.'));
       const data = await response.json();
       if (route !== current) return;
-      if (current.page === 'tickets') renderTickets(current.sid, data, previous);
-      else renderTicket(current.sid, data);
+      renderTicket(current.sid, data);
     } catch (error) {
       if (route === current) showDetailMessage(error.message);
     }
@@ -642,12 +754,15 @@
   }
 
   async function implement(sid, ticket) {
-    if (ticket.blocked || sendingTicket) return;
+    if (ticket.blocked || sessionBlocked(sid) || sendingTicket) return;
     setImplementBusy(true);
     try {
       buzz(12);
       const response = await fetch(`${ticketsPath(sid, ticket.id)}/implement`, { method: 'POST' });
-      if (!response.ok) throw new Error(await responseError(response, 'Could not send the ticket.'));
+      if (!response.ok) {
+        const message = await responseError(response, 'Could not send the ticket.');
+        throw new Error(RUN_ERRORS[message] || message);
+      }
       toast('Sent to agent');
     } catch (error) {
       buzz([30, 40, 30]);
@@ -665,15 +780,27 @@
   }
 
   function showPage(next) {
+    // A 'tickets' page from an older history entry is now the Session screen's Tickets tab.
+    if (next.page === 'tickets') {
+      next = { page: 'session', sid: next.sid };
+      sessionTab = 'tickets';
+    }
     const previous = route;
     route = next;
     const picker = next.page === 'palette' || next.page === 'session';
-    const detail = next.page === 'tickets' || next.page === 'ticket';
+    const inSession = next.page === 'session';
     $('home').hidden = next.page !== 'home';
-    $('palette').hidden = $('palette-dock').hidden = !picker;
-    $('detail').hidden = $('detail-dock').hidden = !detail;
-    $('session-header').hidden = next.page !== 'session';
-    document.querySelector('.dock').hidden = next.page === 'home';
+    $('palette').hidden = !picker;
+    $('detail').hidden = next.page !== 'ticket';
+    $('session-header').hidden = $('session-tabs').hidden = !inSession;
+    $('picker-title').hidden = inSession;
+    if (!inSession) {
+      $('blocked-note').hidden = true;
+      $('list').hidden = false;
+      $('session-tickets').hidden = true;
+    }
+    syncDock();
+    if (previous.page === 'home' || previous.sid !== next.sid) { expanded = null; chosenPreset = null; shownBlocked = null; }
     if (next.page === 'home') {
       requestAnimationFrame(() => window.scrollTo(0, homeScroll));
       return;
@@ -686,21 +813,25 @@
       return;
     }
     if (next.page === 'session') {
-      active = sessions?.find(s => s.session_id === next.sid)?.harness || null;
-      $('q').value = '';
+      const returning = previous.page === 'ticket' && previous.sid === next.sid;
+      if (!returning) {
+        active = sessions?.find(s => s.session_id === next.sid)?.harness || null;
+        $('q').value = '';
+        $('session-tickets').replaceChildren();
+        lastTicket = null;
+      }
       renderSession(next.sid);
       render();
-      window.scrollTo(0, 0);
+      showSessionTab(sessionTab);
+      if (!returning) window.scrollTo(0, 0);
       return;
     }
     $('detail-label').textContent = 'Project tickets';
-    $('detail-title').textContent = { tickets: 'Pending tickets', ticket: 'Ticket' }[next.page];
+    $('detail-title').textContent = 'Ticket';
     showDetailMessage('Loading…');
-    loadTickets(next, previous);
+    loadTicket(next);
     window.scrollTo(0, 0);
-    const pending = $('detail-action').firstElementChild;
-    if (previous.page === 'tickets' && pending) pending.focus();
-    else $('detail-title').focus();
+    $('detail-title').focus();
   }
 
   function renderInline(parent, text) {
@@ -835,11 +966,9 @@
   $('all-skills').addEventListener('click', () => openPage('palette'));
   $('picker-back').addEventListener('click', () => history.back());
   $('back').addEventListener('click', () => history.back());
-  window.addEventListener('popstate', event => {
-    const note = $('implement-note');
-    if (note.open) note.close();
-    showPage(event.state?.phone || home);
-  });
+  $('tab-skills').addEventListener('click', () => { buzz(5); showSessionTab('skills'); });
+  $('tab-tickets').addEventListener('click', () => { buzz(5); showSessionTab('tickets'); });
+  window.addEventListener('popstate', event => showPage(event.state?.phone || home));
   new ResizeObserver(() => {
     const height = document.querySelector('.dock').offsetHeight;
     document.documentElement.style.setProperty('--dock-height', height + 'px');

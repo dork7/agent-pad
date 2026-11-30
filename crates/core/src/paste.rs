@@ -15,8 +15,18 @@ use std::path::PathBuf;
 pub trait Paster: Send + Sync {
     fn paste(&self, text: &str);
 
-    /// Presses Enter in the focused app. Used after a paste when "Send Enter" is on.
-    fn press_enter(&self) {}
+    /// Presses Enter in the focused app. Used by Run and Implement after pasting into a
+    /// session's window.
+    fn press_enter(&self) -> bool { true }
+
+    /// Reports whether the paste succeeded so Run can decide whether to press Enter.
+    fn paste_for_run(&self, text: &str) -> bool {
+        self.paste(text);
+        true
+    }
+
+    /// Puts `text` on the computer's clipboard and does nothing else: no paste, no Enter.
+    fn copy(&self, _text: &str) -> bool { false }
 }
 
 /// The Pad window as seen by the paste flow. The shell implements it so the Pad gets out of
@@ -60,9 +70,22 @@ const FOCUS_RETURN_DELAY: Duration = Duration::from_millis(150);
 
 struct Job {
     text: String,
-    enter: bool,
-    target: Option<WindowTarget>,
-    done: Sender<bool>,
+    action: Action,
+    done: Sender<Result<(), InputError>>,
+}
+
+pub(crate) enum InputError {
+    WindowNotFound,
+    InputFailed,
+}
+
+enum Action {
+    /// Paste at the cursor of the focused app.
+    Paste,
+    /// Raise the session's window, paste, then press Enter.
+    Run(WindowTarget),
+    /// Set the clipboard only.
+    Copy,
 }
 
 /// One worker thread that performs pastes in arrival order.
@@ -78,22 +101,30 @@ impl PasteQueue {
             .spawn(move || {
                 // Ends when the queue (and so the last sender) is dropped.
                 for job in rx {
-                    let pad = pad.read().unwrap().clone();
-                    if pad.hide_if_visible() {
-                        thread::sleep(FOCUS_RETURN_DELAY);
-                    }
-                    if let Some(target) = &job.target {
-                        if !window.read().unwrap().raise(target) {
-                            let _ = job.done.send(false);
-                            continue;
+                    // Copies go through the queue too, so a Run's clipboard restore can never
+                    // overwrite a Copy that arrived after it.
+                    let result = if matches!(job.action, Action::Copy) {
+                        paster.copy(&job.text).then_some(()).ok_or(InputError::InputFailed)
+                    } else {
+                        let pad = pad.read().unwrap().clone();
+                        if pad.hide_if_visible() {
+                            thread::sleep(FOCUS_RETURN_DELAY);
                         }
-                        thread::sleep(FOCUS_RETURN_DELAY);
-                    }
-                    paster.paste(&job.text);
-                    if job.enter {
-                        paster.press_enter();
-                    }
-                    let _ = job.done.send(true);
+                        if let Action::Run(target) = &job.action {
+                            if !window.read().unwrap().raise(target) {
+                                let _ = job.done.send(Err(InputError::WindowNotFound));
+                                continue;
+                            }
+                            thread::sleep(FOCUS_RETURN_DELAY);
+                            (paster.paste_for_run(&job.text) && paster.press_enter())
+                                .then_some(())
+                                .ok_or(InputError::InputFailed)
+                        } else {
+                            paster.paste(&job.text);
+                            Ok(())
+                        }
+                    };
+                    let _ = job.done.send(result);
                 }
             })
             .expect("spawn paste thread");
@@ -102,29 +133,37 @@ impl PasteQueue {
         }
     }
 
-    /// Queues `text` (followed by Enter if `enter`) and blocks until it has been pasted.
-    pub fn paste(&self, text: String, enter: bool) {
-        let _ = self.send(text, enter, None);
+    /// Queues `text` for the focused app and blocks until it has been pasted. Never presses
+    /// Enter: pressing Enter in an arbitrary app is unsafe (ADR 0002).
+    pub fn paste(&self, text: String) {
+        let _ = self.send(text, Action::Paste);
     }
 
-    pub fn paste_in_window(&self, text: String, enter: bool, target: WindowTarget) -> bool {
-        self.send(text, enter, Some(target))
+    /// Raises the session's window, pastes `text` and presses Enter. Returns an error when the target window
+    /// cannot be raised or simulated input fails.
+    pub fn run_in_window(&self, text: String, target: WindowTarget) -> Result<(), InputError> {
+        self.send(text, Action::Run(target))
     }
 
-    fn send(&self, text: String, enter: bool, target: Option<WindowTarget>) -> bool {
+    /// Puts `text` on the clipboard, in order with pastes.
+    pub fn copy(&self, text: String) -> Result<(), InputError> {
+        self.send(text, Action::Copy)
+    }
+
+    fn send(&self, text: String, action: Action) -> Result<(), InputError> {
         let (done, wait) = mpsc::channel();
-        let sent = self.jobs.lock().unwrap().send(Job { text, enter, target, done });
+        let sent = self.jobs.lock().unwrap().send(Job { text, action, done });
         if sent.is_ok() {
-            return wait.recv().unwrap_or(false);
+            return wait.recv().unwrap_or(Err(InputError::InputFailed));
         }
-        false
+        Err(InputError::InputFailed)
     }
 }
 
 /// Pastes through the system clipboard and a simulated Cmd+V (macOS) or Ctrl+V (Windows),
 /// then restores the previous clipboard text.
 ///
-/// Only text clipboard contents are restored; an image on the clipboard is lost.
+/// Text and image clipboard contents are supported.
 /// On macOS this needs Accessibility permission (ticket 06 guides the user to grant it).
 pub struct SystemPaster;
 
@@ -133,12 +172,19 @@ const CLIPBOARD_SETTLE: Duration = Duration::from_millis(120);
 
 impl Paster for SystemPaster {
     fn paste(&self, text: &str) {
-        if let Err(err) = system_paste(text) {
-            eprintln!("agent-pad: paste failed: {err}");
-        }
+        self.paste_for_run(text);
     }
 
-    fn press_enter(&self) {
+    fn paste_for_run(&self, text: &str) -> bool {
+        system_paste(text).map_err(|err| eprintln!("agent-pad: paste failed: {err}")).is_ok()
+    }
+
+    fn copy(&self, text: &str) -> bool {
+        let copied = arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(text));
+        copied.map_err(|err| eprintln!("agent-pad: copy failed: {err}")).is_ok()
+    }
+
+    fn press_enter(&self) -> bool {
         use enigo::{Direction, Enigo, Key, Keyboard, Settings};
         let pressed = Enigo::new(&Settings::default())
             .map_err(|e| e.to_string())
@@ -146,9 +192,7 @@ impl Paster for SystemPaster {
                 e.key(Key::Return, Direction::Click)
                     .map_err(|e| e.to_string())
             });
-        if let Err(err) = pressed {
-            eprintln!("agent-pad: Enter failed: {err}");
-        }
+        pressed.map_err(|err| eprintln!("agent-pad: Enter failed: {err}")).is_ok()
     }
 }
 
@@ -157,7 +201,7 @@ fn system_paste(text: &str) -> Result<(), Box<dyn std::error::Error>> {
 
     let mut clipboard = arboard::Clipboard::new()?;
     let previous = clipboard.get_text().ok();
-    clipboard.set_text(text)?;
+    let previous_image = if previous.is_none() { clipboard.get_image().ok() } else { None };
 
     let modifier = if cfg!(target_os = "macos") {
         Key::Meta
@@ -165,14 +209,22 @@ fn system_paste(text: &str) -> Result<(), Box<dyn std::error::Error>> {
         Key::Control
     };
     let mut enigo = Enigo::new(&Settings::default())?;
-    enigo.key(modifier, Direction::Press)?;
-    let clicked = enigo.key(Key::Unicode('v'), Direction::Click);
-    enigo.key(modifier, Direction::Release)?;
-    clicked?;
-
-    thread::sleep(CLIPBOARD_SETTLE);
-    if let Some(previous) = previous {
-        clipboard.set_text(previous)?;
+    clipboard.set_text(text)?;
+    let input = (|| {
+        enigo.key(modifier, Direction::Press)?;
+        let clicked = enigo.key(Key::Unicode('v'), Direction::Click);
+        enigo.key(modifier, Direction::Release)?;
+        clicked
+    })();
+    if input.is_ok() {
+        thread::sleep(CLIPBOARD_SETTLE);
     }
+    let restored = match (previous, previous_image) {
+        (Some(previous), _) => clipboard.set_text(previous),
+        (None, Some(image)) => clipboard.set_image(image),
+        (None, None) => clipboard.clear(),
+    };
+    input?;
+    restored?;
     Ok(())
 }
