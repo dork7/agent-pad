@@ -21,6 +21,8 @@
     }
   }
   * { box-sizing: border-box; }
+  /* Components set display:flex/grid; the hidden attribute must still win. */
+  [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent;
     overflow-x: hidden; -webkit-text-size-adjust: 100%; }
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -100,7 +102,8 @@
   .home-card { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 76px;
     padding: 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 16px;
     background: var(--surface); text-align: left; }
-  .home-card[data-status="blocked"] { border-color: var(--blocked); }
+  .home-card[data-status="blocked"] { --status-color: var(--blocked); border-color: var(--blocked); }
+  .home-card[data-status="done"] { --status-color: var(--done); }
   .home-card[data-status="stalled"] { border-color: var(--stalled); }
   .home-card[data-status="ended"] { opacity: .6; }
   .home-card .session-label { flex: 1; }
@@ -164,14 +167,69 @@
     width: max-content; overflow-wrap: anywhere; }
   #toast.show { transform: translate(-50%, 0); }
   #toast.error { background: var(--error); color: #fff; }
+  /* Home toolbar: List/Deck toggle and alert mute. */
+  .home-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+  .home-bar h1 { flex: 1; margin: 0; }
+  .segmented { display: inline-grid; grid-auto-flow: column; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface-2); }
+  .segmented button { min-height: 38px; min-width: 56px; padding: 0 12px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .icon-button { min-width: 44px; min-height: 44px; border-radius: 12px; font-size: 20px; }
+  .icon-button[aria-pressed="true"] { background: var(--surface-2); }
+  .alerts-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+
+  /* Deck: glanceable tiles for a propped-up phone, readable from across a desk. */
+  #deck { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 8px 0; }
+  .tile { --status-color: var(--ended); display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    min-height: 150px; padding: 14px; border-radius: 20px; text-align: left; background: var(--surface);
+    border: 3px solid var(--status-color); overflow: hidden; }
+  .tile[data-status="running"] { --status-color: var(--running); }
+  .tile[data-status="blocked"] { --status-color: var(--blocked); grid-column: span 2; min-height: 200px;
+    animation: tile-pulse 1.6s ease-in-out infinite; }
+  .tile[data-status="done"] { --status-color: var(--done); }
+  .tile[data-status="stalled"] { --status-color: var(--stalled); }
+  .tile[data-status="ended"] { opacity: .55; }
+  .tile .harness-icon { width: 44px; height: 44px; }
+  .tile .harness-icon .glyph { font-size: 28px; }
+  .tile-project { font-size: clamp(20px, 6vw, 30px); font-weight: 700; line-height: 1.1; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tile[data-status="blocked"] .tile-project { font-size: clamp(26px, 8vw, 40px); }
+  .tile-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .tile-status { color: var(--status-color); font-size: 18px; font-weight: 700; }
+  .tile-elapsed { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  @keyframes tile-pulse { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--blocked) 30%, transparent); transform: scale(1.015); } }
+  @media (min-width: 700px) { #deck { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } .tile { min-height: 190px; } }
+
+  /* Alerts */
+  #alert { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); z-index: 60; transform: translate(-50%, -220%);
+    transition: transform .25s; width: min(560px, calc(100% - 24px)); display: flex; align-items: center; gap: 12px;
+    padding: 14px 16px; border-radius: 18px; background: var(--surface); color: var(--text); text-align: left;
+    border: 2px solid var(--status-color, var(--accent)); box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 16px; }
+  #alert.show { transform: translate(-50%, 0); }
+  #alert[data-status="blocked"] { --status-color: var(--blocked); }
+  #alert[data-status="done"] { --status-color: var(--done); }
+  #alert b { color: var(--status-color); }
+  #dismiss-alert { flex: none; min-width: 44px; min-height: 44px; margin-left: auto; }
+  .flash, .tile.flash { animation: flash 1s ease-out 1; }
+  @keyframes flash { 0%, 40% { background: color-mix(in srgb, var(--status-color, var(--accent)) 35%, var(--surface)); } }
+  @media (prefers-reduced-motion: reduce) { .tile, .flash, #alert { animation: none !important; transition: none !important; } }
+
   #keepawake { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; left: -10px; top: -10px; }
 </style>
 </head>
 <body>
 <main>
   <section id="home" aria-labelledby="home-title">
-    <h1 id="home-title">Home</h1>
+    <div class="home-bar">
+      <h1 id="home-title">Home</h1>
+      <div class="segmented" role="group" aria-label="Layout">
+        <button id="show-list" type="button" aria-pressed="true">List</button>
+        <button id="show-deck" type="button" aria-pressed="false">Deck</button>
+      </div>
+      <button id="mute" class="icon-button" type="button" aria-pressed="false" aria-label="Mute alerts">🔔</button>
+    </div>
+    <p class="alerts-note">Alerts for Blocked and Done work only while this page is open and the screen is on.</p>
     <div id="sessions" role="list"></div>
+    <div id="deck" role="list" aria-label="Sessions" hidden></div>
     <button id="all-skills" class="home-card home-entry" type="button">All skills <span aria-hidden="true">›</span></button>
   </section>
   <div id="palette" hidden>
@@ -199,6 +257,10 @@
   </div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="alert" inert>
+  <span id="alert-content" role="alert"></span>
+  <button id="dismiss-alert" type="button" aria-label="Dismiss alert">×</button>
+</div>
 <script>
 (() => {
   const HEARTBEAT_MS = 30 * 1000;
@@ -352,6 +414,25 @@
   const home = { page: 'home' };
   let route = home, sessions = null, pollingSessions = false, sessionError = '', homeScroll = 0, hooksInstalled = null;
   let implementConfirmed = false, sendingTicket = false;
+  // Per-phone preferences. Storage can be unavailable (private mode), so reads fall back.
+  function pref(key, fallback) {
+    try {
+      const prefix = key + "=";
+      const cookie = document.cookie.split(";").map(part => part.trim()).find(part => part.startsWith(prefix));
+      return cookie?.slice(prefix.length) ?? fallback;
+    } catch (e) { return fallback; }
+  }
+  function setPref(key, value) {
+    try { document.cookie = key + "=" + value + "; Path=/; Max-Age=31536000; SameSite=Strict"; }
+    catch (e) { /* not remembered */ }
+  }
+  const LAYOUT_KEY = "agent_pad_home_layout", MUTE_KEY = "agent_pad_alerts_muted";
+  let homeLayout = pref(LAYOUT_KEY, 'list') === 'deck' ? 'deck' : 'list';
+  let muted = pref(MUTE_KEY, '0') === '1';
+  const deckTiles = new Map();
+  // The last status seen per session; null until the first list has loaded, so the initial
+  // load never alerts.
+  let seenStatus = null;
 
   function projectName(path) {
     return path.split(/[\\/]/).filter(Boolean).pop() || path;
@@ -434,6 +515,7 @@
       pollingSessions = false;
     }
     renderSessions();
+    if (!sessionError && !document.hidden) noticeTransitions(sessions);
     if (route.page === 'session') {
       if (sessions && !sessions.some(s => s.session_id === route.sid)) {
         history.replaceState({ phone: home }, '');
@@ -444,6 +526,7 @@
   }
 
   function renderSessions() {
+    renderDeck();
     const items = $('sessions');
     if (sessionError || !sessions?.length) {
       sessionCards.clear();
@@ -486,6 +569,142 @@
       }
       position = card.nextElementSibling;
     }
+  }
+
+  function renderDeck() {
+    const deck = $('deck');
+    if (sessionError || !sessions?.length) {
+      deckTiles.clear();
+      deck.replaceChildren(el('p', { className: 'empty', textContent: sessionError || (sessions ? 'No agents running.' : 'Loading agent sessions…') }));
+      return;
+    }
+    deck.querySelector('.empty')?.remove();
+    const sorted = sessions;
+    const ids = new Set(sorted.map(session => session.harness + ':' + session.session_id));
+    for (const [key, tile] of deckTiles) {
+      if (!ids.has(key)) { tile.remove(); deckTiles.delete(key); }
+    }
+    let position = deck.firstElementChild;
+    for (const session of sorted) {
+      const key = session.harness + ':' + session.session_id;
+      let tile = deckTiles.get(key);
+      if (!tile) {
+        tile = el('button', { type: 'button', className: 'tile', role: 'listitem', onclick: () => openPage('session', session.session_id) },
+          harnessIcon(session), el('span', { className: 'tile-project' }),
+          el('span', { className: 'tile-foot' }, el('span', { className: 'tile-status' }), el('span', { className: 'tile-elapsed' })));
+        deckTiles.set(key, tile);
+      }
+      const status = session.status;
+      const label = sessionLabels[status] || session.status;
+      tile.dataset.status = status;
+      tile.firstElementChild.dataset.status = status;
+      tile.children[1].textContent = projectName(session.project_folder);
+      tile.children[2].firstElementChild.textContent = label;
+      tile.children[2].lastElementChild.textContent = elapsed(session.elapsed_seconds);
+      tile.ariaLabel = `${projectName(session.project_folder)}, ${label}, ${elapsed(session.elapsed_seconds)}`;
+      if (tile !== position) deck.insertBefore(tile, position);
+      position = tile.nextElementSibling;
+    }
+  }
+
+  function showHomeLayout(layout) {
+    homeLayout = layout;
+    setPref(LAYOUT_KEY, layout);
+    const deck = layout === 'deck';
+    $('show-list').ariaPressed = String(!deck);
+    $('show-deck').ariaPressed = String(deck);
+    $('sessions').hidden = deck;
+    $('deck').hidden = !deck;
+    // The screen is kept awake whenever the page is visible; make sure it is in Deck.
+    if (deck) keepAwake();
+  }
+
+  // Alerts: only while the page is open; plain HTTP gets no push.
+  let audio = null, alertTimer = null;
+  // Browsers only allow sound after a gesture, so the audio context starts on the first tap.
+  function unlockAudio() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return;
+    try {
+      audio = audio || new Context();
+      if (audio.state === 'suspended') audio.resume().catch(() => {});
+    } catch (e) { audio = null; }
+  }
+
+  function chime(status) {
+    if (muted || !audio || audio.state !== 'running') return;
+    // Blocked: two falling notes asking for attention. Done: two rising notes.
+    const notes = status === 'blocked' ? [880, 660] : [660, 990];
+    notes.forEach((frequency, i) => {
+      const start = audio.currentTime + i * 0.16;
+      const osc = audio.createOscillator(), gain = audio.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.25, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(start);
+      osc.stop(start + 0.25);
+    });
+  }
+
+  function flash(node) {
+    if (!node) return;
+    node.classList.remove('flash');
+    void node.offsetWidth; // restart the animation
+    node.classList.add('flash');
+    node.addEventListener('animationend', () => node.classList.remove('flash'), { once: true });
+  }
+
+  const pendingAlerts = [];
+
+  function showNextAlert() {
+    if (alertTimer !== null || !pendingAlerts.length) return;
+    const { session, status } = pendingAlerts.shift();
+    const banner = $("alert");
+    banner.dataset.status = status;
+    banner.inert = false;
+    $("alert-content").replaceChildren(
+      el("strong", { textContent: projectName(session.project_folder) }), " is ",
+      el("b", { textContent: sessionLabels[status] }));
+    banner.classList.add("show");
+    alertTimer = setTimeout(hideAlert, 6000);
+  }
+
+  function hideAlert() {
+    clearTimeout(alertTimer);
+    alertTimer = null;
+    $("alert").classList.remove("show");
+    $("alert").inert = true;
+    $("alert-content").replaceChildren();
+    showNextAlert();
+  }
+
+  function noticeTransitions(list) {
+    const now = new Map(list.map(session => [session.harness + ':' + session.session_id, session.status]));
+    const previous = seenStatus;
+    seenStatus = now;
+    if (!previous) return;
+    for (const session of list) {
+      const key = session.harness + ':' + session.session_id;
+      const status = now.get(key);
+      // Only a known session changing into Blocked or Done alerts.
+      if (!previous.has(key) || previous.get(key) === status || (status !== 'blocked' && status !== 'done')) continue;
+      pendingAlerts.push({ session, status });
+      showNextAlert();
+      chime(status);
+      if (!muted) buzz(status === 'blocked' ? [120, 80, 120] : 150);
+      requestAnimationFrame(() => { flash(sessionCards.get(key)); flash(deckTiles.get(key)); });
+    }
+  }
+
+  function setMuted(on) {
+    muted = on;
+    setPref(MUTE_KEY, on ? '1' : '0');
+    $('mute').ariaPressed = String(on);
+    $('mute').textContent = on ? '🔕' : '🔔';
+    $('mute').ariaLabel = on ? 'Unmute alerts' : 'Mute alerts';
   }
 
   function harnessIcon(session) {
@@ -830,6 +1049,11 @@
   window.addEventListener('pagehide', releaseAwake);
   // Playback may need a user gesture (iOS): retry on every tap until it is running.
   document.addEventListener('pointerdown', keepAwake, { passive: true });
+  document.addEventListener('pointerdown', unlockAudio, { passive: true });
+  $('alert').addEventListener('click', hideAlert);
+  $('show-list').addEventListener('click', () => { buzz(5); showHomeLayout('list'); });
+  $('show-deck').addEventListener('click', () => { buzz(5); showHomeLayout('deck'); });
+  $('mute').addEventListener('click', () => { setMuted(!muted); buzz(5); });
   $('q').addEventListener('input', render);
 
   $('all-skills').addEventListener('click', () => openPage('palette'));
@@ -846,6 +1070,8 @@
   }).observe(document.querySelector('.dock'));
 
   // Drop the token from the address bar; the cookie carries it from now on.
+  setMuted(muted);
+  showHomeLayout(homeLayout);
   showPage(home);
   if (location.search.includes('token=')) history.replaceState({ phone: home }, '', '/');
   if (history.state?.phone?.page !== undefined && history.state.phone.page !== 'home') showPage(history.state.phone);
