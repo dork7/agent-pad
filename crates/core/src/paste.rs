@@ -103,26 +103,27 @@ impl PasteQueue {
                 for job in rx {
                     // Copies go through the queue too, so a Run's clipboard restore can never
                     // overwrite a Copy that arrived after it.
-                    let result = if matches!(job.action, Action::Copy) {
-                        paster.copy(&job.text).then_some(()).ok_or(InputError::InputFailed)
+                    if matches!(job.action, Action::Copy) {
+                        let result = paster.copy(&job.text).then_some(()).ok_or(InputError::InputFailed);
+                        let _ = job.done.send(result);
+                        continue;
+                    }
+                    let pad = pad.read().unwrap().clone();
+                    if pad.hide_if_visible() {
+                        thread::sleep(FOCUS_RETURN_DELAY);
+                    }
+                    let result = if let Action::Run(target) = &job.action {
+                        if !window.read().unwrap().raise(target) {
+                            let _ = job.done.send(Err(InputError::WindowNotFound));
+                            continue;
+                        }
+                        thread::sleep(FOCUS_RETURN_DELAY);
+                        (paster.paste_for_run(&job.text) && paster.press_enter())
+                            .then_some(())
+                            .ok_or(InputError::InputFailed)
                     } else {
-                        let pad = pad.read().unwrap().clone();
-                        if pad.hide_if_visible() {
-                            thread::sleep(FOCUS_RETURN_DELAY);
-                        }
-                        if let Action::Run(target) = &job.action {
-                            if !window.read().unwrap().raise(target) {
-                                let _ = job.done.send(Err(InputError::WindowNotFound));
-                                continue;
-                            }
-                            thread::sleep(FOCUS_RETURN_DELAY);
-                            (paster.paste_for_run(&job.text) && paster.press_enter())
-                                .then_some(())
-                                .ok_or(InputError::InputFailed)
-                        } else {
-                            paster.paste(&job.text);
-                            Ok(())
-                        }
+                        paster.paste(&job.text);
+                        Ok(())
                     };
                     let _ = job.done.send(result);
                 }

@@ -9,9 +9,11 @@ use std::thread;
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use agent_pad_core::testing::{FakeClock, Recorded, RecordingPaster};
+use agent_pad_core::testing::{FakeClock, RecordingPaster};
 use agent_pad_core::{Core, CoreConfig, PadWindow, Paster, SharingInfo};
 use tempfile::TempDir;
+
+use agent_pad_core::testing::Recorded;
 
 fn write_skill(dir: &Path, name: &str) {
     let dir = dir.join(name);
@@ -206,12 +208,14 @@ impl Paster for SlowPaster {
 fn a_visible_pad_is_hidden_before_the_paste() {
     let home = home();
     let log = Arc::new(Log::default());
-    let (core, _info) = share(&home, Arc::new(SlowPaster(log.clone())));
+    let (core, info) = share(&home, Arc::new(SlowPaster(log.clone())));
     core.set_pad_window(Arc::new(LoggingPad {
         log: log.clone(),
         visible: Mutex::new(true),
     }));
 
+    let phone = Phone::pair(&info);
+    assert_eq!(status(phone.tap(json!({ "id": "claude:tdd" }))), 404);
     core.paste_skill("claude:tdd").unwrap();
     core.paste_skill("claude:review").unwrap();
 
