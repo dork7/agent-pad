@@ -21,7 +21,6 @@
     }
   }
   * { box-sizing: border-box; }
-  /* Components set display:flex/grid; the hidden attribute must still win. */
   [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent;
     overflow-x: hidden; -webkit-text-size-adjust: 100%; }
@@ -414,6 +413,18 @@
   const home = { page: 'home' };
   let route = home, sessions = null, pollingSessions = false, sessionError = '', homeScroll = 0, hooksInstalled = null;
   let implementConfirmed = false, sendingTicket = false;
+
+
+  function projectName(path) {
+    return path.split(/[\\/]/).filter(Boolean).pop() || path;
+  }
+
+  function elapsed(seconds) {
+    if (seconds < 60) return `${seconds}s`;
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+    return `${Math.floor(seconds / 3600)}h ${Math.floor(seconds / 60) % 60}m`;
+  }
+
   // Per-phone preferences. Storage can be unavailable (private mode), so reads fall back.
   function pref(key, fallback) {
     try {
@@ -433,16 +444,6 @@
   // The last status seen per session; null until the first list has loaded, so the initial
   // load never alerts.
   let seenStatus = null;
-
-  function projectName(path) {
-    return path.split(/[\\/]/).filter(Boolean).pop() || path;
-  }
-
-  function elapsed(seconds) {
-    if (seconds < 60) return `${seconds}s`;
-    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-    return `${Math.floor(seconds / 3600)}h ${Math.floor(seconds / 60) % 60}m`;
-  }
 
   function sessionMeta(session) {
     const harness = session.harness === 'claude' ? 'Claude Code' : session.harness === 'codex' ? 'Codex' : session.harness;

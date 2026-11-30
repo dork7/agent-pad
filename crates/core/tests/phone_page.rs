@@ -8,6 +8,35 @@ use agent_pad_core::testing::{FakeClock, RecordingPaster};
 use agent_pad_core::{Core, CoreConfig};
 use tempfile::TempDir;
 
+#[test]
+fn home_has_a_deck_of_tiles_sorted_by_urgency_and_remembered_per_phone() {
+    let page = phone_page();
+    assert!(page.contains("id=\"show-deck\""));
+    assert!(page.contains("agent_pad_home_layout"));
+    assert!(page.contains("const sorted = sessions;"));
+    assert!(page.contains(".tile[data-status=\"blocked\"] { --status-color: var(--blocked); grid-column: span 2;"));
+    assert!(page.contains("onclick: () => openPage('session', session.session_id)"));
+    // Deck relies on the existing wake lock and video fallback.
+    assert!(page.contains("if (deck) keepAwake();"));
+    // Components with display:grid must still respect the hidden attribute.
+    assert!(page.contains("[hidden] { display: none !important; }"));
+}
+
+#[test]
+fn blocked_and_done_transitions_alert_while_the_page_is_open() {
+    let page = phone_page();
+    // No alert on the first load, or for a session already in that status.
+    assert!(page.contains("if (!previous) return;"));
+    assert!(page.contains("previous.get(key) === status"));
+    // Sound starts only after a gesture; mute silences chime and vibration and is remembered.
+    assert!(page.contains("document.addEventListener('pointerdown', unlockAudio"));
+    assert!(page.contains("if (muted || !audio || audio.state !== 'running') return;"));
+    assert!(page.contains("if (!muted) buzz("));
+    assert!(page.contains("agent_pad_alerts_muted"));
+    assert!(page.contains("Alerts for Blocked and Done work only while this page is open and the screen is on."));
+    assert!(page.contains("alertTimer = setTimeout(hideAlert, 6000);"));
+}
+
 fn phone_page() -> String {
     let home = TempDir::new().unwrap();
     let core = Core::start(CoreConfig {
@@ -152,33 +181,4 @@ fn the_page_offers_presets_and_a_snippets_tab() {
 fn blockers_are_shown_by_ticket_number() {
     let page = phone_page();
     assert!(page.contains("const blockers = numbers || ticket.blocked_by?.raw;"));
-}
-
-#[test]
-fn home_has_a_deck_of_tiles_sorted_by_urgency_and_remembered_per_phone() {
-    let page = phone_page();
-    assert!(page.contains("id=\"show-deck\""));
-    assert!(page.contains("agent_pad_home_layout"));
-    assert!(page.contains("const sorted = sessions;"));
-    assert!(page.contains(".tile[data-status=\"blocked\"] { --status-color: var(--blocked); grid-column: span 2;"));
-    assert!(page.contains("onclick: () => openPage('session', session.session_id)"));
-    // Deck relies on the existing wake lock and video fallback.
-    assert!(page.contains("if (deck) keepAwake();"));
-    // Components with display:grid must still respect the hidden attribute.
-    assert!(page.contains("[hidden] { display: none !important; }"));
-}
-
-#[test]
-fn blocked_and_done_transitions_alert_while_the_page_is_open() {
-    let page = phone_page();
-    // No alert on the first load, or for a session already in that status.
-    assert!(page.contains("if (!previous) return;"));
-    assert!(page.contains("previous.get(key) === status"));
-    // Sound starts only after a gesture; mute silences chime and vibration and is remembered.
-    assert!(page.contains("document.addEventListener('pointerdown', unlockAudio"));
-    assert!(page.contains("if (muted || !audio || audio.state !== 'running') return;"));
-    assert!(page.contains("if (!muted) buzz("));
-    assert!(page.contains("agent_pad_alerts_muted"));
-    assert!(page.contains("Alerts for Blocked and Done work only while this page is open and the screen is on."));
-    assert!(page.contains("alertTimer = setTimeout(hideAlert, 6000);"));
 }
