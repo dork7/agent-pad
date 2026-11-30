@@ -5,7 +5,7 @@
 //! shutdown. Windows uses PowerShell so hooks do not require Git Bash or curl.
 //!
 //! A private receipt records the original settings text and the identity of Skills
-//! Pad's handlers. Removal can restore the original bytes when untouched and remove
+//! Console's handlers. Removal can restore the original bytes when untouched and remove
 //! only those handlers when settings have been edited since installation.
 
 use std::fs::{self, File, OpenOptions};

@@ -234,7 +234,7 @@
     } catch (e) {
       $('tabs').replaceChildren();
       $('list').replaceChildren(el('p', { className: 'empty', textContent: e.message === 'expired'
-        ? 'Sharing has stopped. Scan the QR code in the Pad again.'
+        ? 'Sharing has stopped. Scan the QR code in the Console again.'
         : 'Could not reach the computer. Check that sharing is still on.' }));
       return;
     }
@@ -267,8 +267,8 @@
     if (active === SNIPPETS_TAB) { renderSnippets(); return; }
     if (!harnesses.length) {
       $('list').replaceChildren(el('p', { className: 'empty', textContent: view && view.length === 0
-        ? 'Nothing is assigned to this phone yet. Choose what it shows in the Pad on the computer.'
-        : 'No skills for this phone. Check the Pad on the computer.' }));
+        ? 'Nothing is assigned to this phone yet. Choose what it shows in the Console on the computer.'
+        : 'No skills for this phone. Check the Console on the computer.' }));
       return;
     }
     const q = $('q').value.trim().toLowerCase();
@@ -409,7 +409,7 @@
   async function responseError(response, message) {
     const body = await response.json().catch(() => null);
     if (typeof body?.error === 'string' && body.error) return body.error;
-    if (response.status === 401) return 'Sharing has stopped. Scan the QR code in the Pad again.';
+    if (response.status === 401) return 'Sharing has stopped. Scan the QR code in the Console again.';
     if (response.status === 403) return 'This session is outside this phone’s View.';
     if (response.status === 404) return 'This session or ticket is no longer available.';
     if (response.status === 409) return 'This ticket is blocked.';
@@ -449,7 +449,7 @@
       sessionCards.clear();
       items.replaceChildren(el('p', { className: 'empty', textContent: sessionError || (sessions
         ? hooksInstalled === false
-          ? 'Status is off. Install hooks in the Pad on your computer to see agent sessions here.'
+          ? 'Status is off. Install hooks in the Console on your computer to see agent sessions here.'
           : 'Agents appear here when they start. Sessions opened before hooks were installed appear after you restart them.'
         : 'Loading agent sessions…') }));
       return;
@@ -805,7 +805,7 @@
     if (video) video.pause();
   }
 
-  // The Pad can change this phone's View at any time; reload the list when it does.
+  // The Console can change this phone's View at any time; reload the list when it does.
   const VIEW_POLL_MS = 3000;
   async function checkView() {
     if (document.hidden) return;

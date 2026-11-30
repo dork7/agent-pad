@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use agent_pad_core::testing::{FakeClock, RecordingPaster};
-use agent_pad_core::{Core, CoreConfig, PadWindow, Paster, SharingInfo};
+use agent_pad_core::{ConsoleWindow, Core, CoreConfig, Paster, SharingInfo};
 use tempfile::TempDir;
 
 fn write_skill(dir: &Path, name: &str) {
@@ -161,7 +161,7 @@ fn an_unpaired_device_cannot_paste() {
     assert!(paster.pasted().is_empty());
 }
 
-/// Records Pad and paste events into one shared log, so their order can be checked.
+/// Records Console and paste events into one shared log, so their order can be checked.
 #[derive(Default)]
 struct Log(Mutex<Vec<String>>);
 
@@ -174,16 +174,16 @@ impl Log {
     }
 }
 
-struct LoggingPad {
+struct LoggingConsole {
     log: Arc<Log>,
     visible: Mutex<bool>,
 }
 
-impl PadWindow for LoggingPad {
+impl ConsoleWindow for LoggingConsole {
     fn hide_if_visible(&self) -> bool {
         let was_visible = std::mem::replace(&mut *self.visible.lock().unwrap(), false);
         if was_visible {
-            self.log.push("hide pad".into());
+            self.log.push("hide console".into());
         }
         was_visible
     }
@@ -201,11 +201,11 @@ impl Paster for SlowPaster {
 }
 
 #[test]
-fn a_visible_pad_is_hidden_before_the_paste() {
+fn a_visible_console_is_hidden_before_the_paste() {
     let home = home();
     let log = Arc::new(Log::default());
     let (core, info) = share(&home, Arc::new(SlowPaster(log.clone())));
-    core.set_pad_window(Arc::new(LoggingPad {
+    core.set_console_window(Arc::new(LoggingConsole {
         log: log.clone(),
         visible: Mutex::new(true),
     }));
@@ -217,7 +217,7 @@ fn a_visible_pad_is_hidden_before_the_paste() {
     assert_eq!(
         log.events(),
         [
-            "hide pad",
+            "hide console",
             "start /tdd ",
             "end /tdd ",
             "start /review ",
@@ -246,7 +246,7 @@ fn concurrent_taps_from_two_phones_are_pasted_one_at_a_time() {
     for t in taps {
         t.join().unwrap();
     }
-    // Pastes from the Pad side go through the same queue.
+    // Pastes from the Console side go through the same queue.
     core.paste_skill("claude:review").unwrap();
 
     let events = log.events();

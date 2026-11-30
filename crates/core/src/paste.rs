@@ -19,10 +19,10 @@ pub trait Paster: Send + Sync {
     fn press_enter(&self) {}
 }
 
-/// The Pad window as seen by the paste flow. The shell implements it so the Pad gets out of
+/// The Console window as seen by the paste flow. The shell implements it so the Console gets out of
 /// the way before a paste, letting focus return to the user's app.
-pub trait PadWindow: Send + Sync {
-    /// Hides the Pad if it is visible. Returns whether it was visible.
+pub trait ConsoleWindow: Send + Sync {
+    /// Hides the Console if it is visible. Returns whether it was visible.
     fn hide_if_visible(&self) -> bool;
 }
 
@@ -47,15 +47,15 @@ impl SessionWindow for SystemSessionWindow {
 }
 
 /// Used until the shell registers its window, and in tests.
-pub(crate) struct NoPadWindow;
+pub(crate) struct NoConsoleWindow;
 
-impl PadWindow for NoPadWindow {
+impl ConsoleWindow for NoConsoleWindow {
     fn hide_if_visible(&self) -> bool {
         false
     }
 }
 
-/// How long to wait after hiding the Pad for focus to return to the previous app.
+/// How long to wait after hiding the Console for focus to return to the previous app.
 const FOCUS_RETURN_DELAY: Duration = Duration::from_millis(150);
 
 struct Job {
@@ -71,15 +71,15 @@ pub(crate) struct PasteQueue {
 }
 
 impl PasteQueue {
-    pub fn start(paster: Arc<dyn Paster>, pad: Arc<RwLock<Arc<dyn PadWindow>>>, window: Arc<RwLock<Arc<dyn SessionWindow>>>) -> Self {
+    pub fn start(paster: Arc<dyn Paster>, console: Arc<RwLock<Arc<dyn ConsoleWindow>>>, window: Arc<RwLock<Arc<dyn SessionWindow>>>) -> Self {
         let (jobs, rx): (Sender<Job>, Receiver<Job>) = mpsc::channel();
         thread::Builder::new()
             .name("agent-pad-paste".into())
             .spawn(move || {
                 // Ends when the queue (and so the last sender) is dropped.
                 for job in rx {
-                    let pad = pad.read().unwrap().clone();
-                    if pad.hide_if_visible() {
+                    let console = console.read().unwrap().clone();
+                    if console.hide_if_visible() {
                         thread::sleep(FOCUS_RETURN_DELAY);
                     }
                     if let Some(target) = &job.target {

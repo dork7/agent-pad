@@ -8,7 +8,7 @@ mod hud;
 
 use std::sync::Arc;
 
-use agent_pad_core::{Core, CoreConfig, PadWindow, SystemClock, SystemPaster};
+use agent_pad_core::{ConsoleWindow, Core, CoreConfig, SystemClock, SystemPaster};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -17,19 +17,19 @@ use tauri_plugin_global_shortcut::ShortcutState;
 
 use accessibility::{accessibility_granted, require_access};
 
-const PAD: &str = "pad";
+const CONSOLE: &str = "console";
 const SHARING_CHANGED: &str = "sharing-changed";
 
-/// Lets the Core's paste flow move the Pad out of the way so the paste lands in the app the
+/// Lets the Core's paste flow move the Console out of the way so the paste lands in the app the
 /// user was working in.
-struct TauriPad(AppHandle);
+struct TauriConsole(AppHandle);
 
-impl PadWindow for TauriPad {
+impl ConsoleWindow for TauriConsole {
     fn hide_if_visible(&self) -> bool {
-        let Some(pad) = self.0.get_webview_window(PAD) else {
+        let Some(console) = self.0.get_webview_window(CONSOLE) else {
             return false;
         };
-        if !pad.is_visible().unwrap_or(false) {
+        if !console.is_visible().unwrap_or(false) {
             return false;
         }
         // On macOS, hiding the whole app (not just the window) hands focus back to the
@@ -37,7 +37,7 @@ impl PadWindow for TauriPad {
         #[cfg(target_os = "macos")]
         let hidden = self.0.hide();
         #[cfg(not(target_os = "macos"))]
-        let hidden = pad.hide();
+        let hidden = console.hide();
         if let Err(error) = hidden {
             eprintln!("Agent Pad could not hide before pasting: {error}");
         }
@@ -45,31 +45,31 @@ impl PadWindow for TauriPad {
     }
 }
 
-fn show_pad(pad: &WebviewWindow) -> tauri::Result<()> {
+fn show_console(console: &WebviewWindow) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
-    pad.app_handle().show()?;
-    pad.show()?;
-    pad.unminimize()?;
-    pad.set_focus()
+    console.app_handle().show()?;
+    console.show()?;
+    console.unminimize()?;
+    console.set_focus()
 }
 
-fn toggle_pad(pad: &WebviewWindow) -> tauri::Result<()> {
-    if pad.is_visible()? && !pad.is_minimized()? {
-        pad.hide()
+fn toggle_console(console: &WebviewWindow) -> tauri::Result<()> {
+    if console.is_visible()? && !console.is_minimized()? {
+        console.hide()
     } else {
-        show_pad(pad)
+        show_console(console)
     }
 }
 
 fn tray_menu_action(app: &AppHandle, action: &str) -> tauri::Result<()> {
-    let Some(pad) = app.get_webview_window(PAD) else {
+    let Some(console) = app.get_webview_window(CONSOLE) else {
         return Ok(());
     };
 
     match action {
-        "open-pad" => show_pad(&pad)?,
+        "open-console" => show_console(&console)?,
         "open-on-phone" => {
-            show_pad(&pad)?;
+            show_console(&console)?;
             let core = app.state::<Core>();
             let error = require_access(accessibility_granted())
                 .and_then(|()| {
@@ -92,7 +92,7 @@ fn tray_menu_action(app: &AppHandle, action: &str) -> tauri::Result<()> {
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open-pad", "Open Pad", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open-console", "Open Console", true, None::<&str>)?;
     let granted = accessibility_granted();
     let phone = MenuItem::with_id(app, "open-on-phone", "Open on phone", granted, None::<&str>)?;
     let stop = MenuItem::with_id(app, "stop-sharing", "Stop sharing", true, None::<&str>)?;
@@ -172,8 +172,8 @@ fn main() -> tauri::Result<()> {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _, event| {
                     if event.state == ShortcutState::Pressed {
-                        if let Some(pad) = app.get_webview_window(PAD) {
-                            if let Err(error) = toggle_pad(&pad) {
+                        if let Some(console) = app.get_webview_window(CONSOLE) {
+                            if let Err(error) = toggle_console(&console) {
                                 eprintln!("Agent Pad hotkey action failed: {error}");
                             }
                         }
@@ -190,7 +190,7 @@ fn main() -> tauri::Result<()> {
                 paster: Arc::new(SystemPaster),
                 clock: Arc::new(SystemClock),
             })?;
-            core.set_pad_window(Arc::new(TauriPad(app.handle().clone())));
+            core.set_console_window(Arc::new(TauriConsole(app.handle().clone())));
 
             let path = app.path().app_config_dir()?.join("config.json");
             app.manage(hotkey::HotkeySettings::register_at_startup(
@@ -209,7 +209,7 @@ fn main() -> tauri::Result<()> {
                 hud::moved(window.app_handle());
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == PAD {
+                if window.label() == CONSOLE {
                     api.prevent_close();
                     if let Err(error) = window.hide() {
                         eprintln!("Agent Pad could not hide the window: {error}");
@@ -287,8 +287,8 @@ fn main() -> tauri::Result<()> {
             // Clicking the Dock icon while the Console is hidden brings it back.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {
-                if let Some(pad) = app.get_webview_window(PAD) {
-                    if let Err(error) = show_pad(&pad) {
+                if let Some(console) = app.get_webview_window(CONSOLE) {
+                    if let Err(error) = show_console(&console) {
                         eprintln!("Agent Pad could not show the window: {error}");
                     }
                 }

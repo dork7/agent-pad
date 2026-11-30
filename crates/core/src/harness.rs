@@ -42,7 +42,7 @@ pub fn render(template: &str, skill_name: &str) -> String {
     format!("{} ", text.trim_end())
 }
 
-/// A Harness chip as shown in the Pad: only Harnesses with at least one skill appear.
+/// A Harness chip as shown in the Console: only Harnesses with at least one skill appear.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Harness {
     pub id: String,

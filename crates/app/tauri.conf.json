@@ -8,7 +8,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "label": "pad",
+        "label": "console",
         "title": "Agent Pad",
         "width": 560,
         "height": 620,
