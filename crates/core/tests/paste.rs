@@ -246,7 +246,6 @@ fn concurrent_taps_from_two_phones_are_pasted_one_at_a_time() {
     for t in taps {
         t.join().unwrap();
     }
-    // Pastes from the Console side go through the same queue.
     core.paste_skill("claude:review").unwrap();
 
     let events = log.events();
