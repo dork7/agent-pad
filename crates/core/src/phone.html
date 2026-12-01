@@ -603,7 +603,11 @@
       tile.children[2].firstElementChild.textContent = label;
       tile.children[2].lastElementChild.textContent = elapsed(session.elapsed_seconds);
       tile.ariaLabel = `${projectName(session.project_folder)}, ${label}, ${elapsed(session.elapsed_seconds)}`;
-      if (tile !== position) deck.insertBefore(tile, position);
+      if (tile !== position) {
+        const focused = document.activeElement === tile;
+        deck.insertBefore(tile, position);
+        if (focused) tile.focus({ preventScroll: true });
+      }
       position = tile.nextElementSibling;
     }
   }
@@ -1000,17 +1004,28 @@
 
   // Keep the screen awake while the page is visible. The Screen Wake Lock API needs a secure
   // context, which plain LAN HTTP is not, so the usual path is a muted, looping, hidden video.
-  let wakeLock = null, video = null;
+  let wakeLock = null, requestingWakeLock = false, awakeRequested = false, video = null;
   async function keepAwake() {
     if (document.hidden) return;
+    awakeRequested = true;
     if ('wakeLock' in navigator && window.isSecureContext) {
-      if (wakeLock) return;
+      if (wakeLock || requestingWakeLock) return;
+      requestingWakeLock = true;
       try {
-        wakeLock = await navigator.wakeLock.request('screen');
-        wakeLock.addEventListener('release', () => { wakeLock = null; });
+        const lock = await navigator.wakeLock.request('screen');
+        if (!awakeRequested || document.hidden) {
+          lock.release().catch(() => {});
+          return;
+        }
+        wakeLock = lock;
+        lock.addEventListener('release', () => {
+          if (wakeLock === lock) wakeLock = null;
+        });
         return;
       } catch (e) { /* fall back to the video */ }
+      finally { requestingWakeLock = false; }
     }
+    if (!awakeRequested || document.hidden) return;
     if (!video) {
       video = el('video', { id: 'keepawake', muted: true, loop: true, playsInline: true, src: KEEPAWAKE_MP4 });
       video.setAttribute('muted', '');
@@ -1021,6 +1036,7 @@
     if (video.paused) video.play().catch(() => { /* needs a tap first on some phones */ });
   }
   function releaseAwake() {
+    awakeRequested = false;
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     if (video) video.pause();
   }
@@ -1048,6 +1064,7 @@
     heartbeat(); keepAwake(); load(); pollSessions();
   });
   window.addEventListener('pagehide', releaseAwake);
+  window.addEventListener('pageshow', event => { if (event.persisted) keepAwake(); });
   // Playback may need a user gesture (iOS): retry on every tap until it is running.
   document.addEventListener('pointerdown', keepAwake, { passive: true });
   document.addEventListener('pointerdown', unlockAudio, { passive: true });
