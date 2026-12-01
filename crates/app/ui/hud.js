@@ -70,7 +70,12 @@ function updatePanel() {
     const total = session.elapsed_seconds;
     const elapsed = total < 60 ? total + "s" : Math.floor(total / 60) + "m " + (total % 60) + "s";
     text.lastElementChild.textContent = statuses[session.status] + " · " + elapsed;
-    if (item !== position) list.insertBefore(item, position);
+    if (item !== position) {
+      const button = item.firstElementChild;
+      const focused = document.activeElement === button;
+      list.insertBefore(item, position);
+      if (focused) button.focus({ preventScroll: true });
+    }
     position = item.nextElementSibling;
   }
 }

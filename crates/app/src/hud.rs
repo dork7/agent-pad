@@ -89,6 +89,21 @@ pub struct PanelLayout {
     rail_height: f64,
 }
 
+fn panel_horizontal_position(
+    rail_x: i32,
+    rail_width: u32,
+    panel_width: u32,
+    area_left: i32,
+    area_width: u32,
+) -> (i32, bool) {
+    let rail_right = area_left + area_width.saturating_sub(rail_width) as i32;
+    let rail_on_right = rail_x - area_left > rail_right - rail_x;
+    let extra_width = panel_width.saturating_sub(rail_width) as i32;
+    let x = if rail_on_right { rail_x - extra_width } else { rail_x };
+    let panel_right = area_left + area_width.saturating_sub(panel_width) as i32;
+    (x.clamp(area_left, panel_right), rail_on_right)
+}
+
 #[tauri::command]
 pub fn hud_session_panel(app: AppHandle, open: bool) -> Result<Option<PanelLayout>, String> {
     let state = app.state::<HudState>();
@@ -117,18 +132,16 @@ pub fn hud_session_panel(app: AppHandle, open: bool) -> Result<Option<PanelLayou
     };
     let width = ((360.0 * scale) as u32).min(area.size.width).max(collapsed.size.width);
     let height = ((320.0 * scale) as u32).min(area.size.height).max(collapsed.size.height);
-    let left = area.position.x;
-    let right = left + area.size.width.saturating_sub(width) as i32;
     let top = area.position.y;
     let bottom = top + area.size.height.saturating_sub(height) as i32;
-    let rail_on_right = collapsed.position.x - left > right - collapsed.position.x;
-    let extra_width = width.saturating_sub(collapsed.size.width) as i32;
-    let x = if rail_on_right { collapsed.position.x - extra_width } else { collapsed.position.x };
+    let (x, rail_on_right) = panel_horizontal_position(
+        collapsed.position.x, collapsed.size.width, width, area.position.x, area.size.width,
+    );
     let y = collapsed.position.y.clamp(top, bottom);
 
     *state.collapsed.lock().unwrap() = Some(collapsed);
     if let Err(error) = window.set_size(PhysicalSize::new(width, height)).and_then(|_| {
-        window.set_position(PhysicalPosition::new(x.clamp(left, right), y))
+        window.set_position(PhysicalPosition::new(x, y))
     }) {
         let _ = hud_session_panel(app.clone(), false);
         return Err(error.to_string());
@@ -139,6 +152,20 @@ pub fn hud_session_panel(app: AppHandle, open: bool) -> Result<Option<PanelLayou
         rail_width: collapsed.size.width as f64 / scale,
         rail_height: collapsed.size.height as f64 / scale,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::panel_horizontal_position;
+
+    #[test]
+    fn panel_opens_toward_the_side_with_more_room() {
+        // A rail on the left half of a narrow monitor should move only 10 px as the panel opens.
+        assert_eq!(panel_horizontal_position(150, 66, 360, 0, 500), (140, false));
+        assert_eq!(panel_horizontal_position(284, 66, 360, 0, 500), (0, true));
+        // A secondary monitor can have negative screen coordinates.
+        assert_eq!(panel_horizontal_position(-66, 66, 360, -1024, 1024), (-360, true));
+    }
 }
 
 #[tauri::command]
