@@ -25,6 +25,7 @@ pub mod views;
 use std::io;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 pub use clock::{Clock, SystemClock};
@@ -72,6 +73,7 @@ pub(crate) struct State {
     pub pastes: paste::PasteQueue,
     pub github: RwLock<Arc<dyn GithubIssues>>,
     pub settings: Mutex<Settings>,
+    pub catalog_revision: AtomicU64,
     pub phones: Mutex<phones::Runtime>,
     pub sessions: Mutex<sessions::Sessions>,
 }
@@ -146,6 +148,14 @@ impl State {
         let mut updated = settings.clone();
         let value = change(&mut updated)?;
         settings::save(&self.home, &updated).map_err(|e| SettingsError::Io(e.to_string()))?;
+        if updated.directories != settings.directories
+            || updated.custom_harnesses != settings.custom_harnesses
+            || updated.templates != settings.templates
+            || updated.presets != settings.presets
+            || updated.snippets != settings.snippets
+        {
+            self.catalog_revision.fetch_add(1, Ordering::Relaxed);
+        }
         *settings = updated;
         Ok(value)
     }
@@ -184,6 +194,7 @@ impl Core {
         let settings = Mutex::new(loaded);
         let state = Arc::new(State {
             settings,
+            catalog_revision: AtomicU64::new(0),
             phones: Default::default(),
             home: config.home,
             clock: config.clock,

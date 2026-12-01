@@ -224,14 +224,17 @@
     toastTimer = setTimeout(() => t.classList.remove('show'), isError ? 4500 : 1400);
   }
 
+  let skillLoad = 0;
   async function load() {
+    const request = ++skillLoad;
     try {
       const [h, s, n] = await Promise.all([fetch('/harnesses'), fetch('/skills'), fetch('/snippets')]);
       if (!h.ok || !s.ok) throw new Error(h.status === 401 || s.status === 401 ? 'expired' : 'failed');
-      harnesses = await h.json();
-      skills = await s.json();
-      snippets = n.ok ? await n.json() : [];
+      const catalog = await Promise.all([h.json(), s.json(), n.ok ? n.json() : []]);
+      if (request !== skillLoad) return;
+      [harnesses, skills, snippets] = catalog;
     } catch (e) {
+      if (request !== skillLoad) return;
       $('tabs').replaceChildren();
       $('list').replaceChildren(el('p', { className: 'empty', textContent: e.message === 'expired'
         ? 'Sharing has stopped. Scan the QR code in the Pad again.'
@@ -807,16 +810,21 @@
 
   // The Pad can change this phone's View at any time; reload the list when it does.
   const VIEW_POLL_MS = 3000;
+  let checkingView = false;
   async function checkView() {
-    if (document.hidden) return;
+    if (document.hidden || checkingView) return;
+    checkingView = true;
     try {
       const r = await fetch('/view');
       if (!r.ok) return;
       const text = await r.text();
-      if (viewKey !== null && text !== viewKey) load();
-      viewKey = text;
+      const key = JSON.stringify([text, r.headers.get('X-Agent-Pad-Catalog-Revision')]);
       view = JSON.parse(text);
+      const changed = viewKey !== null && key !== viewKey;
+      viewKey = key;
+      if (changed) await load();
     } catch (e) { /* offline; the next load() reports it */ }
+    finally { checkingView = false; }
   }
   setInterval(checkView, VIEW_POLL_MS);
   setInterval(pollSessions, SESSION_POLL_MS);

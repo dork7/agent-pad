@@ -248,7 +248,12 @@ fn handle(state: &State, mut request: Request, token: &str) -> bool {
                 .boxed(),
             (Method::Get, "/skills") => server::json(&state.skills_for_phone(device)).boxed(),
             (Method::Get, "/harnesses") => server::json(&state.harnesses_for_phone(device)).boxed(),
-            (Method::Get, "/view") => server::json(&state.view_for_phone(device)).boxed(),
+            (Method::Get, "/view") => server::json(&state.view_for_phone(device))
+                .with_header(header(
+                    "X-Agent-Pad-Catalog-Revision",
+                    &state.catalog_revision.load(Ordering::Relaxed).to_string(),
+                ))
+                .boxed(),
             (Method::Get, "/snippets") => server::json(&state.snippets_for_phone(device)).boxed(),
             (Method::Post, "/paste-snippet") => paste_snippet(state, device, &mut request).boxed(),
             (Method::Get, "/sessions") => server::json(&state.sessions_for_phone(device)).boxed(),
