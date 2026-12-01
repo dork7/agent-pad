@@ -73,7 +73,7 @@ pub(crate) struct State {
     pub github: RwLock<Arc<dyn GithubIssues>>,
     pub settings: Mutex<Settings>,
     pub phones: Mutex<phones::Runtime>,
-    pub sessions: Mutex<sessions::Sessions>,
+    pub sessions: Arc<Mutex<sessions::Sessions>>,
 }
 
 /// Why a paste request was refused.
@@ -143,13 +143,24 @@ impl State {
             return Err(RunError::WrongHarness);
         }
         let text = invocation_text(&skill, preset_id).ok_or(RunError::UnknownPreset)?;
-        let target = self.sessions.lock().unwrap().target(session_id)
-            .ok_or(RunError::WindowNotFound)?;
-        self.pastes.run_in_window(text.clone(), target).map_err(|error| match error {
+        self.send_session_input(session_id, text.clone()).map_err(|error| match error {
+            paste::InputError::SessionBlocked => RunError::Blocked,
             paste::InputError::WindowNotFound => RunError::WindowNotFound,
             paste::InputError::InputFailed => RunError::InputFailed,
         })?;
         Ok((skill, text))
+    }
+
+    pub(crate) fn send_session_input(
+        &self,
+        session_id: &str,
+        text: String,
+    ) -> Result<(), paste::InputError> {
+        let sessions = self.sessions.clone();
+        let session_id = session_id.to_owned();
+        self.pastes.run_in_window(text, move || {
+            sessions.lock().unwrap().input_target(&session_id)
+        })
     }
 
     /// Copy: puts the Invocation (plus preset) on the computer's clipboard and nothing else.
@@ -236,7 +247,7 @@ impl Core {
             pad,
             window,
             github: RwLock::new(Arc::new(SystemGithubIssues::default())),
-            sessions: Mutex::new(sessions::Sessions::with_threshold(stuck_threshold)),
+            sessions: Arc::new(Mutex::new(sessions::Sessions::with_threshold(stuck_threshold))),
         });
         let server = server::start(state.clone())?;
         let port = server.addr.port();

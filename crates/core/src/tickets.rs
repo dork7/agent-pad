@@ -453,9 +453,8 @@ impl State {
             .replace(TICKET_PATH, &where_to_read(ticket_id))
             .trim_end()
             .to_string();
-        let target = self.sessions.lock().unwrap().target(session_id)
-            .ok_or(ImplementError::WindowNotFound)?;
-        self.pastes.run_in_window(text.clone(), target).map_err(|error| match error {
+        self.send_session_input(session_id, text.clone()).map_err(|error| match error {
+            crate::paste::InputError::SessionBlocked => ImplementError::SessionBlocked,
             crate::paste::InputError::WindowNotFound => ImplementError::WindowNotFound,
             crate::paste::InputError::InputFailed => ImplementError::InputFailed,
         })?;

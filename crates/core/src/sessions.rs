@@ -360,6 +360,20 @@ impl Sessions {
             project_folder: session.project_folder.clone(),
         })
     }
+
+    pub(crate) fn input_target(
+        &self,
+        session_id: &str,
+    ) -> Result<WindowTarget, crate::paste::InputError> {
+        use crate::paste::InputError;
+
+        if self.by_id.iter().any(|((_, id), session)| {
+            id == session_id && session.status == SessionStatus::Blocked
+        }) {
+            return Err(InputError::SessionBlocked);
+        }
+        self.target(session_id).ok_or(InputError::WindowNotFound)
+    }
 }
 
 impl State {
