@@ -306,9 +306,9 @@ pub async fn implement_ticket(
     ticket_id: String,
 ) -> Result<(), String> {
     if !accessibility_granted() {
-        return Err("Grant Accessibility access in the Pad to send tickets.".into());
+        return Err("Grant Accessibility access in the Console to send tickets.".into());
     }
-    // The paste worker hides the Pad on the main thread before typing.
+    // The paste worker hides the Console on the main thread before typing.
     tauri::async_runtime::spawn_blocking(move || {
         let core = app.state::<Core>();
         require_unambiguous_session(&core, &session_id)?;

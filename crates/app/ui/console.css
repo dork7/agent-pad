@@ -262,7 +262,7 @@ p { margin: 6px 0 0; }
 #profile-confirm { align-self: center; }
 .profile-error { margin-bottom: 8px; }
 
-.pad-nav {
+.console-nav {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -273,8 +273,8 @@ p { margin: 6px 0 0; }
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
-.pad-nav .btn { border-color: transparent; }
-.pad-nav [aria-pressed="true"] {
+.console-nav .btn { border-color: transparent; }
+.console-nav [aria-pressed="true"] {
   background: var(--surface-2);
   border-color: var(--line);
   font-weight: 650;
@@ -469,8 +469,8 @@ dialog .notice p { margin: 0; line-height: 1.45; }
 .saved-form .field + .field { margin-top: 8px; }
 
 @media (max-width: 445px) {
-  .toolbar, .pad-nav, main { padding-inline: 12px; }
-  .pad-nav .btn { padding-inline: 8px; }
+  .toolbar, .console-nav, main { padding-inline: 12px; }
+  .console-nav .btn { padding-inline: 8px; }
   .saved-row { grid-template-columns: 1fr; }
   .saved-actions { justify-content: start; }
 }

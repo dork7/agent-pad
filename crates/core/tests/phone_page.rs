@@ -69,7 +69,7 @@ fn home_polls_sessions_and_opens_the_harness_picker() {
     assert!(page.contains("id=\"all-skills\""));
     assert!(page.contains("Agents appear here when they start."));
     assert!(page.contains("Sessions opened before hooks were installed appear after you restart them."));
-    assert!(page.contains("Install hooks in the Pad"));
+    assert!(page.contains("Install hooks in the Console"));
     assert!(page.contains("Last event ${elapsed(session.last_event_seconds)} ago"));
     assert!(page.contains("h.id === selected || h.id === 'shared'"));
     for status in ["'Running'", "'Blocked'", "'Done'", "'Stalled'", "'Ended'"] {

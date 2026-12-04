@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agent Pad</title>
-  <link rel="stylesheet" href="pad.css">
-  <script src="pad.js" defer></script>
+  <link rel="stylesheet" href="console.css">
+  <script src="console.js" defer></script>
   <script src="settings.js" defer></script>
   <script src="workspace.js" defer></script>
   <script src="markdown.js" defer></script>
@@ -51,7 +51,7 @@
   </form>
   <p id="profile-status" class="visually-hidden" role="status"></p>
   <p id="profile-error" class="profile-error error" role="alert" hidden></p>
-  <nav class="pad-nav" aria-label="Pad sections">
+  <nav class="console-nav" aria-label="Console sections">
     <button class="btn" type="button" aria-controls="phones-panel" aria-pressed="true">Phones</button>
     <button class="btn" type="button" aria-controls="agents-panel" aria-pressed="false">Agents</button>
     <button class="btn" type="button" aria-controls="saved-text-panel" aria-pressed="false">Skills &amp; snippets</button>
@@ -244,8 +244,8 @@
 
       <section class="card">
         <form id="hotkey-form">
-          <label for="hotkey">Pad hotkey</label>
-          <p id="hotkey-help" class="muted">Enter a shortcut with + between keys to show or hide the Pad.</p>
+          <label for="hotkey">Console hotkey</label>
+          <p id="hotkey-help" class="muted">Enter a shortcut with + between keys to show or hide the Console.</p>
           <div class="form-row">
             <input id="hotkey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
                    aria-describedby="hotkey-help hotkey-error" required disabled>
@@ -269,7 +269,7 @@
       <button class="btn" type="button" id="tickets-back" hidden>Back to tickets</button>
     </div>
     <div id="implement-warning" class="notice" hidden>
-      <p>The command is pasted and Enter is pressed in whichever app has focus after the Pad hides. Focus this session’s terminal before opening the Pad.</p>
+      <p>The command is sent to this session’s window and submitted when the window is found.</p>
       <div class="form-row">
         <button class="btn primary" type="button" id="implement-continue">Continue</button>
         <button class="btn" type="button" id="implement-cancel">Cancel</button>

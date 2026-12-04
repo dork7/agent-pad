@@ -167,7 +167,7 @@ impl State {
         })
     }
 
-    /// Every chip that currently exists, for the Pad's palette.
+    /// Every chip that currently exists, for the Console's palette.
     pub(crate) fn chips(&self) -> Vec<String> {
         let settings = self.settings.lock().unwrap().clone();
         all_chips(&skills::scan(&self.home, &settings), &settings)

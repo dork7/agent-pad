@@ -1,4 +1,4 @@
-//! Text the user saves in the Pad and pastes from the phone by ID: argument presets on skills
+//! Text the user saves in the Console and pastes from the phone by ID: argument presets on skills
 //! (ticket 16) and snippets (ticket 17). The phone never sends the text itself.
 
 use serde::{Deserialize, Serialize};

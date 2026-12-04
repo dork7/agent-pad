@@ -38,7 +38,7 @@ pub struct AddedDirectory {
     pub harness: String,
 }
 
-/// A Skill Directory chip as shown in the Pad.
+/// A Skill Directory chip as shown in the Console.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Directory {
     pub id: String,

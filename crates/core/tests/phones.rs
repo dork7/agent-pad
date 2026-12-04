@@ -61,7 +61,7 @@ impl Browser {
         Ok(response)
     }
 
-    /// Scans the QR code shown by the Pad.
+    /// Scans the QR code shown by the Console.
     fn scan(&self, info: &SharingInfo) -> u16 {
         *self.base.lock().unwrap() = format!("http://{}", SocketAddr::new(info.address, info.port));
         status(self.send(ureq::get(&info.url)))

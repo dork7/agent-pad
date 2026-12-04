@@ -117,7 +117,7 @@ fn primary_lan_address() -> io::Result<IpAddr> {
 struct Running {
     info: SharingInfo,
     // The worker owns the server so that reaching the idle deadline closes the listener
-    // even when no Pad command is called.
+    // even when no Console command is called.
     server: Weak<Server>,
     stopping: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -173,7 +173,7 @@ impl Drop for Running {
         if let Some(server) = self.server.upgrade() {
             server.unblock();
         }
-        // Join before another Pad command can observe the stopped state.
+        // Join before another Console command can observe the stopped state.
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }

@@ -33,7 +33,7 @@ pub struct PhoneRecord {
     pub view: Option<Vec<String>>,
 }
 
-/// A Phone as shown in the Pad.
+/// A Phone as shown in the Console.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Phone {
     pub id: String,

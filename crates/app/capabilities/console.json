@@ -1,7 +1,7 @@
 {
-  "identifier": "pad",
-  "description": "Receive tray updates, manage start at login, and choose skill folders in the Pad window",
-  "windows": ["pad", "hud"],
+  "identifier": "console",
+  "description": "Receive tray updates, manage start at login, and choose skill folders in the Console window",
+  "windows": ["console", "hud"],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
