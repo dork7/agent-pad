@@ -75,6 +75,7 @@ struct Job {
 }
 
 pub(crate) enum InputError {
+    SessionBlocked,
     WindowNotFound,
     InputFailed,
 }
@@ -83,7 +84,7 @@ enum Action {
     /// Paste at the cursor of the focused app.
     Paste,
     /// Raise the session's window, paste, then press Enter.
-    Run(WindowTarget),
+    Run(Box<dyn Fn() -> Result<WindowTarget, InputError> + Send>),
     /// Set the clipboard only.
     Copy,
 }
@@ -114,15 +115,9 @@ impl PasteQueue {
                     if console.hide_if_visible() {
                         thread::sleep(FOCUS_RETURN_DELAY);
                     }
-                    let result = if let Action::Run(target) = &job.action {
-                        if !window.read().unwrap().raise(target) {
-                            let _ = job.done.send(Err(InputError::WindowNotFound));
-                            continue;
-                        }
-                        thread::sleep(FOCUS_RETURN_DELAY);
-                        (paster.paste_for_run(&job.text) && paster.press_enter())
-                            .then_some(())
-                            .ok_or(InputError::InputFailed)
+                    let result = if let Action::Run(resolve) = &job.action {
+                        let window = window.read().unwrap().clone();
+                        run_scoped_input(paster.as_ref(), window.as_ref(), &job.text, resolve.as_ref())
                     } else {
                         paster.paste(&job.text);
                         Ok(())
@@ -142,10 +137,13 @@ impl PasteQueue {
         let _ = self.send(text, Action::Paste);
     }
 
-    /// Raises the session's window, pastes `text` and presses Enter. Returns an error when the target window
-    /// cannot be raised or simulated input fails.
-    pub fn run_in_window(&self, text: String, target: WindowTarget) -> Result<(), InputError> {
-        self.send(text, Action::Run(target))
+    /// Resolves the current session target again before sending input to the raised window.
+    pub fn run_in_window(
+        &self,
+        text: String,
+        resolve: impl Fn() -> Result<WindowTarget, InputError> + Send + 'static,
+    ) -> Result<(), InputError> {
+        self.send(text, Action::Run(Box::new(resolve)))
     }
 
     /// Puts `text` on the clipboard, in order with pastes.
@@ -161,6 +159,29 @@ impl PasteQueue {
         }
         Err(InputError::InputFailed)
     }
+}
+
+fn run_scoped_input(
+    paster: &dyn Paster,
+    window: &dyn SessionWindow,
+    text: &str,
+    resolve: &dyn Fn() -> Result<WindowTarget, InputError>,
+) -> Result<(), InputError> {
+    let target = resolve()?;
+    if !window.raise(&target) {
+        return Err(InputError::WindowNotFound);
+    }
+    thread::sleep(FOCUS_RETURN_DELAY);
+    if resolve()? != target {
+        return Err(InputError::WindowNotFound);
+    }
+    if !paster.paste_for_run(text) {
+        return Err(InputError::InputFailed);
+    }
+    if resolve()? != target {
+        return Err(InputError::WindowNotFound);
+    }
+    paster.press_enter().then_some(()).ok_or(InputError::InputFailed)
 }
 
 /// Pastes through the system clipboard and a simulated Cmd+V (macOS) or Ctrl+V (Windows),

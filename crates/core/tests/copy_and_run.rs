@@ -8,10 +8,11 @@ use std::fs;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use agent_pad_core::settings::config_dir;
 use agent_pad_core::testing::{FakeClock, Recorded, RecordingPaster};
-use agent_pad_core::{Core, CoreConfig, RunError, SessionWindow, WindowTarget};
+use agent_pad_core::{Core, CoreConfig, ImplementError, RunError, SessionWindow, WindowTarget};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
@@ -23,6 +24,28 @@ struct RecordingWindow {
 impl SessionWindow for RecordingWindow {
     fn raise(&self, _target: &WindowTarget) -> bool {
         *self.raised.lock().unwrap() += 1;
+        true
+    }
+}
+
+struct WindowWithPermissionRequest {
+    hook_url: String,
+}
+
+impl SessionWindow for WindowWithPermissionRequest {
+    fn raise(&self, target: &WindowTarget) -> bool {
+        let response = ureq::post(&self.hook_url)
+            .set("X-Agent-Pad-Process-Id", &target.process_id.to_string())
+            .timeout(Duration::from_secs(2))
+            .send_json(json!({
+                "session_id": "one",
+                "cwd": target.project_folder,
+                "hook_event_name": "PermissionRequest",
+                "tool_name": "Bash",
+                "tool_input": {},
+            }))
+            .unwrap();
+        assert_eq!(response.status(), 204);
         true
     }
 }
@@ -190,6 +213,30 @@ fn run_is_refused_while_the_session_is_blocked() {
     );
     assert!(w.paster.events().is_empty());
     assert_eq!(*w.window.raised.lock().unwrap(), 0);
+}
+
+#[test]
+fn run_and_implement_send_nothing_if_the_session_blocks_during_window_raise() {
+    let w = world();
+    w.core.set_session_window(Arc::new(WindowWithPermissionRequest {
+        hook_url: w.core.url("/hooks/claude"),
+    }));
+
+    let (status, body) = w.phone.post("/sessions/one/run", json!({"id": "claude:review"}));
+    assert_eq!(status, 409);
+    assert_eq!(body["error"], "answer the session request first");
+    assert!(w.paster.events().is_empty());
+
+    hook(&w.core, w._project.path(), "UserPromptSubmit", json!({"prompt": "continue"}));
+    let ticket = ".scratch/app/issues/01-ready.md";
+    let ticket_path = w._project.path().join(ticket);
+    fs::create_dir_all(ticket_path.parent().unwrap()).unwrap();
+    fs::write(ticket_path, "# 01: Ready\n\n**Status:** ready-for-agent\n").unwrap();
+    assert!(matches!(
+        w.core.implement_ticket("one", ticket),
+        Err(ImplementError::SessionBlocked)
+    ));
+    assert!(w.paster.events().is_empty());
 }
 
 #[test]

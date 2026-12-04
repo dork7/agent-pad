@@ -207,7 +207,7 @@ fn the_session_screen_has_skills_and_tickets_tabs_remembered_per_phone() {
     assert!(page.contains("const TAB_KEY = 'agent_pad_session_tab';"));
     assert!(page.contains("document.cookie = TAB_KEY"));
     // Switching tabs leaves the header alone and loads the session's pending tickets.
-    assert!(page.contains("if (!skillsTab) loadSessionTickets(route.sid);"));
+    assert!(page.contains("else loadSessionTickets(route);"));
     // The back handler no longer touches an element that does not exist.
     assert!(!page.contains("implement-note"));
 }
