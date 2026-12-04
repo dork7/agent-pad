@@ -117,7 +117,7 @@ fn primary_lan_address() -> io::Result<IpAddr> {
 struct Running {
     info: SharingInfo,
     // The worker owns the server so that reaching the idle deadline closes the listener
-    // even when no Pad command is called.
+    // even when no Console command is called.
     server: Weak<Server>,
     stopping: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -173,7 +173,7 @@ impl Drop for Running {
         if let Some(server) = self.server.upgrade() {
             server.unblock();
         }
-        // Join before another Pad command can observe the stopped state.
+        // Join before another Console command can observe the stopped state.
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -248,7 +248,12 @@ fn handle(state: &State, mut request: Request, token: &str) -> bool {
                 .boxed(),
             (Method::Get, "/skills") => server::json(&state.skills_for_phone(device)).boxed(),
             (Method::Get, "/harnesses") => server::json(&state.harnesses_for_phone(device)).boxed(),
-            (Method::Get, "/view") => server::json(&state.view_for_phone(device)).boxed(),
+            (Method::Get, "/view") => server::json(&state.view_for_phone(device))
+                .with_header(header(
+                    "X-Agent-Pad-Catalog-Revision",
+                    &state.catalog_revision.load(Ordering::Relaxed).to_string(),
+                ))
+                .boxed(),
             (Method::Get, "/snippets") => server::json(&state.snippets_for_phone(device)).boxed(),
             (Method::Post, "/copy-snippet") => copy_snippet(state, device, &mut request).boxed(),
             (Method::Get, "/sessions") => server::json(&state.sessions_for_phone(device)).boxed(),

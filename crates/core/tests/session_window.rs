@@ -77,6 +77,20 @@ fn world(
 }
 
 #[test]
+fn raising_a_session_by_itself_never_sends_input() {
+    for found in [true, false] {
+        let (_home, project, core, paster, window, _) = world(found, Some(4242));
+        assert_eq!(core.raise_session_window("session-one").is_ok(), found);
+        assert!(core.raise_session_window("missing-session").is_err());
+        assert_eq!(
+            *window.targets.lock().unwrap(),
+            [WindowTarget { process_id: 4242, project_folder: project.path().into() }]
+        );
+        assert!(paster.events().is_empty());
+    }
+}
+
+#[test]
 fn run_raises_hook_process_window_before_paste_and_enter() {
     let (_home, project, core, paster, window, skill_id) = world(true, Some(4242));
     core.run_skill_in_session("session-one", &skill_id).unwrap();

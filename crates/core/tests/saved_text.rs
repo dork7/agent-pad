@@ -31,13 +31,26 @@ struct Phone {
 }
 
 impl Phone {
-    fn get(&self, path: &str) -> Value {
+    fn response(&self, path: &str) -> ureq::Response {
         ureq::get(&format!("{}{path}", self.base))
             .set("Cookie", &self.cookie)
             .call()
             .unwrap()
-            .into_json()
+    }
+
+    fn get(&self, path: &str) -> Value {
+        self.response(path).into_json().unwrap()
+    }
+
+    fn catalog_revision(&self) -> u64 {
+        let response = self.response("/view");
+        let revision = response
+            .header("X-Agent-Pad-Catalog-Revision")
             .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(response.into_json::<Value>().unwrap(), Value::Null);
+        revision
     }
 
     fn post(&self, path: &str, body: Value) -> u16 {
@@ -261,4 +274,24 @@ fn snippets_persist_across_restarts() {
     let core = start(home.path(), Arc::new(RecordingPaster::new()));
     let texts: Vec<String> = core.list_snippets().into_iter().map(|s| s.text).collect();
     assert_eq!(texts, ["one", "two"]);
+}
+
+#[test]
+fn catalog_revision_changes_after_saving_picker_settings_with_the_same_view() {
+    let w = world();
+    let before = w.phone.catalog_revision();
+    let preset = w.core.add_preset("claude:review", "high").unwrap();
+    let added = w.phone.catalog_revision();
+    assert!(added > before);
+    w.core.delete_preset(&preset).unwrap();
+    assert!(presets_on_phone(&w.phone, "claude:review").is_empty());
+    let deleted = w.phone.catalog_revision();
+    assert!(deleted > added);
+    assert!(w.core.delete_preset(&preset).is_err());
+    assert_eq!(w.phone.catalog_revision(), deleted);
+    w.core.add_snippet("Greeting", "Hello").unwrap();
+    let snippets_changed = w.phone.catalog_revision();
+    assert!(snippets_changed > deleted);
+    w.core.rename_phone(&w.phone.id, "Desk").unwrap();
+    assert_eq!(w.phone.catalog_revision(), snippets_changed);
 }

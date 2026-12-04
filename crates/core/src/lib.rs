@@ -25,6 +25,7 @@ pub mod views;
 use std::io;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 pub use clock::{Clock, SystemClock};
@@ -32,7 +33,7 @@ pub use harness::{CustomHarness, Harness};
 pub use hooks::{ClaudeHooksPreview, CodexHooksPreview, CODEX_HOOKS_RESTART_NOTICE};
 pub use hud::{hud_summaries, quota_ring, HudRing, HudSummary};
 pub use github::{GithubIssue, GithubIssues, SystemGithubIssues};
-pub use paste::{PadWindow, Paster, SessionWindow, SystemPaster, SystemSessionWindow, WindowTarget};
+pub use paste::{ConsoleWindow, Paster, SessionWindow, SystemPaster, SystemSessionWindow, WindowTarget};
 pub use phones::{Phone, PhoneError};
 pub use profiles::{Profile, ProfileError};
 pub use saved_text::{Preset, PresetRef, Snippet, SNIPPETS_CHIP};
@@ -67,11 +68,12 @@ pub struct Core {
 pub(crate) struct State {
     pub home: PathBuf,
     pub clock: Arc<dyn Clock>,
-    pub pad: Arc<RwLock<Arc<dyn PadWindow>>>,
+    pub console: Arc<RwLock<Arc<dyn ConsoleWindow>>>,
     pub window: Arc<RwLock<Arc<dyn SessionWindow>>>,
     pub pastes: paste::PasteQueue,
     pub github: RwLock<Arc<dyn GithubIssues>>,
     pub settings: Mutex<Settings>,
+    pub catalog_revision: AtomicU64,
     pub phones: Mutex<phones::Runtime>,
     pub sessions: Mutex<sessions::Sessions>,
 }
@@ -179,6 +181,14 @@ impl State {
         let mut updated = settings.clone();
         let value = change(&mut updated)?;
         settings::save(&self.home, &updated).map_err(|e| SettingsError::Io(e.to_string()))?;
+        if updated.directories != settings.directories
+            || updated.custom_harnesses != settings.custom_harnesses
+            || updated.templates != settings.templates
+            || updated.presets != settings.presets
+            || updated.snippets != settings.snippets
+        {
+            self.catalog_revision.fetch_add(1, Ordering::Relaxed);
+        }
         *settings = updated;
         Ok(value)
     }
@@ -220,8 +230,8 @@ impl Core {
     }
 
     pub fn start(config: CoreConfig) -> io::Result<Core> {
-        let pad: Arc<RwLock<Arc<dyn PadWindow>>> =
-            Arc::new(RwLock::new(Arc::new(paste::NoPadWindow)));
+        let console: Arc<RwLock<Arc<dyn ConsoleWindow>>> =
+            Arc::new(RwLock::new(Arc::new(paste::NoConsoleWindow)));
         let window: Arc<RwLock<Arc<dyn SessionWindow>>> =
             Arc::new(RwLock::new(Arc::new(SystemSessionWindow)));
         let loaded = settings::load(&config.home);
@@ -229,11 +239,12 @@ impl Core {
         let settings = Mutex::new(loaded);
         let state = Arc::new(State {
             settings,
+            catalog_revision: AtomicU64::new(0),
             phones: Default::default(),
             home: config.home,
             clock: config.clock,
-            pastes: paste::PasteQueue::start(config.paster, pad.clone(), window.clone()),
-            pad,
+            pastes: paste::PasteQueue::start(config.paster, console.clone(), window.clone()),
+            console,
             window,
             github: RwLock::new(Arc::new(SystemGithubIssues::default())),
             sessions: Mutex::new(sessions::Sessions::with_threshold(stuck_threshold)),
@@ -271,14 +282,22 @@ impl Core {
         self.state.harnesses()
     }
 
-    /// Registers the Pad window so the paste flow can hide it before pasting.
-    pub fn set_pad_window(&self, pad: Arc<dyn PadWindow>) {
-        *self.state.pad.write().unwrap() = pad;
+    /// Registers the Console window so the paste flow can hide it before pasting.
+    pub fn set_console_window(&self, console: Arc<dyn ConsoleWindow>) {
+        *self.state.console.write().unwrap() = console;
     }
 
     /// Replace window raising, for example with a recording fake in tests.
     pub fn set_session_window(&self, window: Arc<dyn SessionWindow>) {
         *self.state.window.write().unwrap() = window;
+    }
+
+    /// Focuses an existing session's window without simulating input.
+    pub fn raise_session_window(&self, session_id: &str) -> Result<(), RunError> {
+        let target = self.state.sessions.lock().unwrap().target(session_id)
+            .ok_or(RunError::WindowNotFound)?;
+        let window = self.state.window.read().unwrap().clone();
+        window.raise(&target).then_some(()).ok_or(RunError::WindowNotFound)
     }
 
     /// Replace where GitHub issues come from, for example with a fake in tests.
@@ -453,7 +472,7 @@ impl Core {
     }
 
     /// Every chip that exists now (`h:<harness>` for harnesses with skills, `d:<directory>`
-    /// for added directories), for the Pad's palette.
+    /// for added directories), for the Console's palette.
     pub fn list_chips(&self) -> Vec<String> {
         self.state.chips()
     }

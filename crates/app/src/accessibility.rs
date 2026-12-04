@@ -15,7 +15,7 @@ pub fn require_access(granted: bool) -> Result<(), String> {
     if granted {
         Ok(())
     } else {
-        Err("Grant Accessibility access in the Pad before sharing.".into())
+        Err("Grant Accessibility access in the Console before sharing.".into())
     }
 }
 

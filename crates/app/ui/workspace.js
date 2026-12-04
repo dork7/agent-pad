@@ -4,7 +4,7 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-const sectionButtons = [...document.querySelectorAll(".pad-nav button")];
+const sectionButtons = [...document.querySelectorAll(".console-nav button")];
 
 function showPadSection(panel) {
   for (const tab of sectionButtons) {
@@ -13,7 +13,7 @@ function showPadSection(panel) {
     byId(tab.getAttribute("aria-controls")).hidden = !selected;
   }
   window.scrollTo(0, 0);
-  document.dispatchEvent(new CustomEvent("pad-section", { detail: panel }));
+  document.dispatchEvent(new CustomEvent("console-section", { detail: panel }));
 }
 
 for (const tab of sectionButtons) {

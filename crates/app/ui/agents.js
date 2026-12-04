@@ -308,7 +308,7 @@ async function refreshSessions() {
   }
 }
 
-document.addEventListener("pad-section", ({ detail }) => {
+document.addEventListener("console-section", ({ detail }) => {
   if (detail === "agents-panel") refreshSessions();
 });
 setInterval(() => {

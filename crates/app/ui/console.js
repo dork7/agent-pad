@@ -140,7 +140,7 @@ byId("hotkey-form").addEventListener("submit", async (event) => {
   try {
     const { hotkey } = await invoke("set_hotkey", { hotkey: input });
     hotkeyInput.value = hotkey;
-    setMessage("hotkey-status", `Hotkey saved. Use ${hotkey} to show or hide the Pad.`);
+    setMessage("hotkey-status", `Hotkey saved. Use ${hotkey} to show or hide the Console.`);
   } catch (error) {
     setMessage("hotkey-error", error);
   } finally {

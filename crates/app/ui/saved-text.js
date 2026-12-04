@@ -281,7 +281,7 @@ refreshSkillsButton.addEventListener("click", async () => {
   if (document.activeElement === document.body) refreshSkillsButton.focus();
 });
 
-document.addEventListener("pad-section", ({ detail }) => {
+document.addEventListener("console-section", ({ detail }) => {
   if (detail !== "saved-text-panel") return;
   if (!skillsLoaded) loadSkills();
   if (!snippetsLoaded) {
