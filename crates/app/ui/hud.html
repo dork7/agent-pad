@@ -9,6 +9,13 @@
   <script src="hud.js" defer></script>
 </head>
 <body>
-  <main id="hud" aria-label="Agent Pad HUD"></main>
+  <main aria-label="Agent Pad HUD">
+    <div id="hud" aria-label="Harnesses"></div>
+    <section id="hud-sessions" aria-labelledby="hud-sessions-title" hidden>
+      <h1 id="hud-sessions-title"></h1>
+      <ul id="hud-session-list"></ul>
+      <p id="hud-error" role="alert"></p>
+    </section>
+  </main>
 </body>
 </html>

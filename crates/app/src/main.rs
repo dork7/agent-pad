@@ -254,6 +254,8 @@ fn main() -> tauri::Result<()> {
             commands::remove_codex_hooks,
             commands::list_sessions,
             hud::hud_summaries_command,
+            hud::hud_raise_session,
+            hud::hud_session_panel,
             hud::hud_visible,
             hud::set_hud_visible,
             commands::pending_tickets,
