@@ -72,11 +72,6 @@ pub fn settings(core: State<'_, Core>) -> Settings {
 }
 
 #[tauri::command]
-pub fn set_send_enter(core: State<'_, Core>, on: bool) -> Result<(), String> {
-    core.set_send_enter(on).map_err(|error| error.to_string())
-}
-
-#[tauri::command]
 pub fn list_phones(core: State<'_, Core>) -> Vec<Phone> {
     core.list_phones()
 }
@@ -318,6 +313,8 @@ pub async fn implement_ticket(
                 ImplementError::Ticket(error) => error.to_string(),
                 ImplementError::Blocked => "A pending ticket blocks this ticket.".into(),
                 ImplementError::NotPending => "This ticket is no longer pending.".into(),
+                ImplementError::SessionBlocked => "Answer the request first.".into(),
+                ImplementError::InputFailed => "Could not send input to the session window.".into(),
                 ImplementError::WindowNotFound => "The session window was not found.".into(),
             })
     })

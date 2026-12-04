@@ -255,7 +255,7 @@ fn handle(state: &State, mut request: Request, token: &str) -> bool {
                 ))
                 .boxed(),
             (Method::Get, "/snippets") => server::json(&state.snippets_for_phone(device)).boxed(),
-            (Method::Post, "/paste-snippet") => paste_snippet(state, device, &mut request).boxed(),
+            (Method::Post, "/copy-snippet") => copy_snippet(state, device, &mut request).boxed(),
             (Method::Get, "/sessions") => server::json(&state.sessions_for_phone(device)).boxed(),
             (Method::Get, "/hook-status") => server::json(&serde_json::json!({
                 "installed": state.hooks_installed()
@@ -278,7 +278,7 @@ fn handle(state: &State, mut request: Request, token: &str) -> bool {
                     outside_view().boxed()
                 }
             }
-            (Method::Post, "/paste") => paste(state, device, &mut request).boxed(),
+            (Method::Post, "/copy") => copy(state, device, &mut request).boxed(),
             (Method::Post, "/heartbeat") => Response::empty(204).boxed(),
             _ => Response::from_string("not found")
                 .with_status_code(404)
@@ -309,8 +309,9 @@ fn handle(state: &State, mut request: Request, token: &str) -> bool {
     authenticated
 }
 
-/// `POST /paste` with `{"id": "<skill id>"}`. Only an ID is accepted; the Core builds the text.
-fn paste(state: &State, device: &str, request: &mut Request) -> Response<io::Cursor<Vec<u8>>> {
+/// `POST /copy` with `{"id": "<skill id>", "preset": "<preset id>"?}`: puts the Invocation on
+/// the computer's clipboard and nothing else. Only IDs are accepted; the Core builds the text.
+fn copy(state: &State, device: &str, request: &mut Request) -> Response<io::Cursor<Vec<u8>>> {
     #[derive(serde::Deserialize)]
     struct Body {
         id: String,
@@ -330,27 +331,28 @@ fn paste(state: &State, device: &str, request: &mut Request) -> Response<io::Cur
             &serde_json::json!({ "error": "expected {\"id\": ...}" }),
         );
     };
-    let result = match &preset {
-        Some(preset) => state.paste_preset_for_phone(device, &id, preset),
-        None => state.paste_for_phone(device, &id).map(|_| ()),
-    };
-    paste_result(result, &id)
+    match state.copy_for_phone(device, &id, preset.as_deref()) {
+        Ok(text) => server::json(&serde_json::json!({ "copied": text })),
+        Err(error) => copy_error(error),
+    }
 }
 
-fn paste_result(result: Result<(), PasteError>, id: &str) -> Response<io::Cursor<Vec<u8>>> {
-    match result {
-        Ok(()) => server::json_status(200, &serde_json::json!({ "pasted": id })),
-        Err(PasteError::UnknownSkill) => {
+fn copy_error(error: PasteError) -> Response<io::Cursor<Vec<u8>>> {
+    match error {
+        PasteError::UnknownSkill => {
             server::json_status(404, &serde_json::json!({ "error": "unknown skill" }))
         }
-        Err(PasteError::NotInView) => server::json_status(
+        PasteError::NotInView => server::json_status(
             403,
             &serde_json::json!({ "error": "not in this phone's view" }),
         ),
-        Err(PasteError::UnknownPreset) => {
+        PasteError::UnknownPreset => {
             server::json_status(404, &serde_json::json!({ "error": "unknown preset" }))
         }
-        Err(PasteError::UnknownSnippet) => {
+        PasteError::ClipboardUnavailable => {
+            server::json_status(500, &serde_json::json!({ "error": "clipboard unavailable" }))
+        }
+        PasteError::UnknownSnippet => {
             server::json_status(404, &serde_json::json!({ "error": "unknown snippet" }))
         }
     }
@@ -381,8 +383,8 @@ fn outside_view() -> Response<io::Cursor<Vec<u8>>> {
     )
 }
 
-/// `POST /paste-snippet` with `{"id": "<snippet id>"}`.
-fn paste_snippet(
+/// `POST /copy-snippet` with `{"id": "<snippet id>"}`.
+fn copy_snippet(
     state: &State,
     device: &str,
     request: &mut Request,
@@ -404,7 +406,10 @@ fn paste_snippet(
             &serde_json::json!({ "error": "expected {\"id\": ...}" }),
         );
     };
-    paste_result(state.paste_snippet_for_phone(device, &id), &id)
+    match state.copy_snippet_for_phone(device, &id) {
+        Ok(()) => server::json(&serde_json::json!({ "copied": id })),
+        Err(error) => copy_error(error),
+    }
 }
 
 fn header(name: &str, value: &str) -> Header {

@@ -56,7 +56,7 @@ fn pairing_cookie(info: &SharingInfo) -> String {
     assert!(response
         .into_string()
         .unwrap()
-        .contains("<h1>Agent Pad</h1>"));
+        .contains("<title>Agent Pad</title>"));
     set_cookie.split(';').next().unwrap().to_string()
 }
 

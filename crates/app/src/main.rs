@@ -241,7 +241,6 @@ fn main() -> tauri::Result<()> {
             commands::set_template,
             commands::reset_template,
             commands::settings,
-            commands::set_send_enter,
             commands::list_phones,
             commands::rename_phone,
             commands::disconnect_phone,

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::{Clock, Paster};
 
-/// Records every paste and key press instead of touching the clipboard or keyboard.
+/// Records every paste, copy and key press instead of touching the clipboard or keyboard.
 #[derive(Default)]
 pub struct RecordingPaster {
     events: Mutex<Vec<Recorded>>,
@@ -15,6 +15,8 @@ pub struct RecordingPaster {
 pub enum Recorded {
     Paste(String),
     Enter,
+    /// Text put on the clipboard by Copy, with no paste.
+    Copy(String),
 }
 
 impl RecordingPaster {
@@ -30,12 +32,25 @@ impl RecordingPaster {
             .iter()
             .filter_map(|e| match e {
                 Recorded::Paste(text) => Some(text.clone()),
-                Recorded::Enter => None,
+                Recorded::Enter | Recorded::Copy(_) => None,
             })
             .collect()
     }
 
-    /// Every paste and Enter press so far, in order.
+    /// Every text put on the clipboard by Copy so far, in order.
+    pub fn copied(&self) -> Vec<String> {
+        self.events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| match e {
+                Recorded::Copy(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Every paste, copy and Enter press so far, in order.
     pub fn events(&self) -> Vec<Recorded> {
         self.events.lock().unwrap().clone()
     }
@@ -49,8 +64,14 @@ impl Paster for RecordingPaster {
             .push(Recorded::Paste(text.to_string()));
     }
 
-    fn press_enter(&self) {
+    fn press_enter(&self) -> bool {
         self.events.lock().unwrap().push(Recorded::Enter);
+        true
+    }
+
+    fn copy(&self, text: &str) -> bool {
+        self.events.lock().unwrap().push(Recorded::Copy(text.to_string()));
+        true
     }
 }
 

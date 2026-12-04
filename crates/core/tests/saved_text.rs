@@ -128,7 +128,7 @@ fn presets_on_phone(phone: &Phone, skill: &str) -> Vec<(String, String)> {
 }
 
 #[test]
-fn presets_show_beside_the_skill_and_paste_the_full_line() {
+fn presets_show_beside_the_skill_and_copy_the_full_line() {
     let w = world();
     let high = w.core.add_preset("claude:review", "  high  ").unwrap();
     w.core
@@ -140,13 +140,14 @@ fn presets_show_beside_the_skill_and_paste_the_full_line() {
     assert_eq!(presets.len(), 2);
     assert!(presets_on_phone(&w.phone, "codex:plan").is_empty());
 
-    assert_eq!(w.phone.post("/paste", json!({"id": "claude:review"})), 200);
+    assert_eq!(w.phone.post("/copy", json!({"id": "claude:review"})), 200);
     assert_eq!(
         w.phone
-            .post("/paste", json!({"id": "claude:review", "preset": high})),
+            .post("/copy", json!({"id": "claude:review", "preset": high})),
         200
     );
-    assert_eq!(w.paster.pasted(), ["/review ", "/review high "]);
+    assert_eq!(w.paster.copied(), ["/review ", "/review high "]);
+    assert!(w.paster.pasted().is_empty(), "Copy never pastes");
 }
 
 #[test]
@@ -158,24 +159,24 @@ fn presets_are_edited_deleted_live_and_only_ids_are_accepted() {
 
     assert_eq!(
         w.phone
-            .post("/paste", json!({"id": "codex:plan", "preset": id})),
+            .post("/copy", json!({"id": "codex:plan", "preset": id})),
         404,
         "a preset of another skill"
     );
     assert_eq!(
         w.phone
-            .post("/paste", json!({"id": "claude:review", "text": "rm -rf"})),
+            .post("/copy", json!({"id": "claude:review", "text": "rm -rf"})),
         200,
-        "unknown fields are ignored; only the bare invocation is pasted"
+        "unknown fields are ignored; only the bare invocation is copied"
     );
     w.core.delete_preset(&id).unwrap();
     assert!(presets_on_phone(&w.phone, "claude:review").is_empty());
     assert_eq!(
         w.phone
-            .post("/paste", json!({"id": "claude:review", "preset": id})),
+            .post("/copy", json!({"id": "claude:review", "preset": id})),
         404
     );
-    assert_eq!(w.paster.pasted(), ["/review "]);
+    assert_eq!(w.paster.copied(), ["/review "]);
     assert_eq!(
         w.core.add_preset("claude:review", " "),
         Err(SettingsError::EmptyText)
@@ -204,7 +205,7 @@ fn presets_belong_to_a_skill_by_name_and_survive_rescans_and_restarts() {
 }
 
 #[test]
-fn snippets_are_managed_in_order_and_pasted_exactly_as_saved() {
+fn snippets_are_managed_in_order_and_copied_exactly_as_saved() {
     let w = world();
     let commit = w
         .core
@@ -226,10 +227,11 @@ fn snippets_are_managed_in_order_and_pasted_exactly_as_saved() {
         .collect();
     assert_eq!(titles, ["Path", "Commit msg"]);
 
-    assert_eq!(w.phone.post("/paste-snippet", json!({"id": commit})), 200);
-    assert_eq!(w.phone.post("/paste-snippet", json!({"id": "nope"})), 404);
-    assert_eq!(w.phone.post("/paste-snippet", json!({"text": "x"})), 400);
-    assert_eq!(w.paster.pasted(), ["fix: "]);
+    assert_eq!(w.phone.post("/copy-snippet", json!({"id": commit})), 200);
+    assert_eq!(w.phone.post("/copy-snippet", json!({"id": "nope"})), 404);
+    assert_eq!(w.phone.post("/copy-snippet", json!({"text": "x"})), 400);
+    assert_eq!(w.phone.post("/paste-snippet", json!({"id": commit})), 404);
+    assert_eq!(w.paster.events(), [agent_pad_core::testing::Recorded::Copy("fix: ".into())]);
 
     w.core.delete_snippet(&path).unwrap();
     assert_eq!(w.core.list_snippets().len(), 1);
@@ -246,7 +248,7 @@ fn the_snippets_chip_controls_the_tab_and_profiles_restore_it() {
         .unwrap();
     w.core.save_profile("No snippets").unwrap();
     assert_eq!(w.phone.get("/snippets"), json!([]));
-    assert_eq!(w.phone.post("/paste-snippet", json!({"id": id})), 403);
+    assert_eq!(w.phone.post("/copy-snippet", json!({"id": id})), 403);
 
     w.core
         .add_chip_to_phone(&w.phone.id, SNIPPETS_CHIP)
@@ -257,8 +259,8 @@ fn the_snippets_chip_controls_the_tab_and_profiles_restore_it() {
     w.core.switch_profile("No snippets").unwrap();
     assert_eq!(w.phone.get("/snippets"), json!([]));
     w.core.switch_profile("With snippets").unwrap();
-    assert_eq!(w.phone.post("/paste-snippet", json!({"id": id})), 200);
-    assert_eq!(w.paster.pasted(), ["~/work/app"]);
+    assert_eq!(w.phone.post("/copy-snippet", json!({"id": id})), 200);
+    assert_eq!(w.paster.events(), [agent_pad_core::testing::Recorded::Copy("~/work/app".into())]);
 }
 
 #[test]

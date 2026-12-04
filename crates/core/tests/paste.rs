@@ -13,6 +13,8 @@ use agent_pad_core::testing::{FakeClock, RecordingPaster};
 use agent_pad_core::{ConsoleWindow, Core, CoreConfig, Paster, SharingInfo};
 use tempfile::TempDir;
 
+use agent_pad_core::testing::Recorded;
+
 fn write_skill(dir: &Path, name: &str) {
     let dir = dir.join(name);
     fs::create_dir_all(&dir).unwrap();
@@ -60,7 +62,7 @@ impl Phone {
     }
 
     fn tap(&self, body: Value) -> Result<ureq::Response, ureq::Error> {
-        ureq::post(&format!("{}/paste", self.base))
+        ureq::post(&format!("{}/copy", self.base))
             .set("Cookie", &self.cookie)
             .timeout(Duration::from_secs(5))
             .send_json(body)
@@ -95,7 +97,7 @@ fn the_phone_page_and_its_data_load_from_the_scanned_url() {
 
     let page = phone.get("/").unwrap().into_string().unwrap();
     assert!(page.contains("<title>Agent Pad</title>"));
-    assert!(page.contains("fetch('/harnesses')") && page.contains("'/paste'"));
+    assert!(page.contains("fetch('/harnesses')") && page.contains("'/copy'"));
 
     let harnesses: Vec<Value> = phone.get("/harnesses").unwrap().into_json().unwrap();
     let ids: Vec<&str> = harnesses
@@ -110,7 +112,7 @@ fn the_phone_page_and_its_data_load_from_the_scanned_url() {
 }
 
 #[test]
-fn tapping_a_skill_pastes_its_invocation_built_by_the_core() {
+fn copy_puts_the_invocation_built_by_the_core_on_the_clipboard_only() {
     let home = home();
     let paster = Arc::new(RecordingPaster::new());
     let (_core, info) = share(&home, paster.clone());
@@ -123,8 +125,10 @@ fn tapping_a_skill_pastes_its_invocation_built_by_the_core() {
         .unwrap();
     phone.tap(json!({ "id": "codex:plan" })).unwrap();
 
-    assert_eq!(response["pasted"], "claude:tdd");
-    assert_eq!(paster.pasted(), ["/tdd ", "$plan "]);
+    assert_eq!(response["copied"], "/tdd ");
+    assert_eq!(paster.copied(), ["/tdd ", "$plan "]);
+    assert!(paster.pasted().is_empty(), "Copy never pastes or presses Enter");
+    assert_eq!(paster.events().len(), 2);
 }
 
 #[test]
@@ -138,17 +142,17 @@ fn unknown_skills_and_arbitrary_text_are_rejected() {
     assert_eq!(status(phone.tap(json!({ "text": "rm -rf ~" }))), 400);
     assert_eq!(
         status(
-            ureq::post(&format!("{}/paste", phone.base))
+            ureq::post(&format!("{}/copy", phone.base))
                 .set("Cookie", &phone.cookie)
                 .send_string("not json")
         ),
         400
     );
-    assert!(paster.pasted().is_empty());
+    assert!(paster.events().is_empty());
 }
 
 #[test]
-fn an_unpaired_device_cannot_paste() {
+fn an_unpaired_device_cannot_copy() {
     let home = home();
     let paster = Arc::new(RecordingPaster::new());
     let (_core, info) = share(&home, paster.clone());
@@ -158,7 +162,7 @@ fn an_unpaired_device_cannot_paste() {
     };
 
     assert_eq!(status(stranger.tap(json!({ "id": "claude:tdd" }))), 401);
-    assert!(paster.pasted().is_empty());
+    assert!(paster.events().is_empty());
 }
 
 /// Records Console and paste events into one shared log, so their order can be checked.
@@ -209,10 +213,14 @@ fn a_visible_console_is_hidden_before_the_paste() {
         log: log.clone(),
         visible: Mutex::new(true),
     }));
-    let phone = Phone::pair(&info);
 
-    phone.tap(json!({ "id": "claude:tdd" })).unwrap();
-    phone.tap(json!({ "id": "claude:review" })).unwrap();
+    let phone = Phone::pair(&info);
+    let old_paste = ureq::post(&format!("{}/paste", phone.base))
+        .set("Cookie", &phone.cookie)
+        .send_json(json!({ "id": "claude:tdd" }));
+    assert_eq!(status(old_paste), 404);
+    core.paste_skill("claude:tdd").unwrap();
+    core.paste_skill("claude:review").unwrap();
 
     assert_eq!(
         log.events(),
@@ -227,18 +235,19 @@ fn a_visible_console_is_hidden_before_the_paste() {
 }
 
 #[test]
-fn concurrent_taps_from_two_phones_are_pasted_one_at_a_time() {
+fn concurrent_pastes_are_pasted_one_at_a_time() {
     let home = home();
     let log = Arc::new(Log::default());
-    let (core, info) = share(&home, Arc::new(SlowPaster(log.clone())));
-    let (a, b) = (Phone::pair(&info), Phone::pair(&info));
+    let (core, _info) = share(&home, Arc::new(SlowPaster(log.clone())));
+    let core = Arc::new(core);
 
-    let taps: Vec<_> = [(a, "claude:tdd"), (b, "codex:plan")]
+    let taps: Vec<_> = ["claude:tdd", "codex:plan"]
         .into_iter()
-        .map(|(phone, id)| {
+        .map(|id| {
+            let core = core.clone();
             thread::spawn(move || {
                 for _ in 0..3 {
-                    phone.tap(json!({ "id": id })).unwrap();
+                    core.paste_skill(id).unwrap();
                 }
             })
         })
@@ -262,17 +271,27 @@ fn concurrent_taps_from_two_phones_are_pasted_one_at_a_time() {
 }
 
 #[test]
-fn pastes_keep_arrival_order() {
+fn pastes_and_copies_keep_arrival_order() {
     let home = home();
     let paster = Arc::new(RecordingPaster::new());
     let (core, info) = share(&home, paster.clone());
     let phone = Phone::pair(&info);
 
-    for id in ["codex:plan", "claude:tdd", "claude:review", "claude:tdd"] {
-        phone.tap(json!({ "id": id })).unwrap();
-    }
+    core.paste_skill("codex:plan").unwrap();
+    phone.tap(json!({ "id": "claude:tdd" })).unwrap();
+    core.paste_skill("claude:review").unwrap();
+    phone.tap(json!({ "id": "claude:tdd" })).unwrap();
 
-    assert_eq!(paster.pasted(), ["$plan ", "/tdd ", "/review ", "/tdd "]);
+    // Copies share the queue with pastes, so they keep arrival order with them.
+    assert_eq!(
+        paster.events(),
+        [
+            Recorded::Paste("$plan ".into()),
+            Recorded::Copy("/tdd ".into()),
+            Recorded::Paste("/review ".into()),
+            Recorded::Copy("/tdd ".into()),
+        ]
+    );
     assert_eq!(
         core.paste_skill("claude:missing"),
         Err(agent_pad_core::PasteError::UnknownSkill)

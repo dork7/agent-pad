@@ -73,7 +73,7 @@ impl Browser {
     }
 
     fn tap(&self, id: &str) -> u16 {
-        let url = format!("{}/paste", self.base.lock().unwrap());
+        let url = format!("{}/copy", self.base.lock().unwrap());
         let request = ureq::post(&url)
             .set("User-Agent", self.user_agent)
             .set("Cookie", &self.cookies())
